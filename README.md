@@ -33,7 +33,7 @@ Future campus departments (hostel, library, transport, events, assets, preventiv
 CampusFix uses the Node.js `pg` driver with `pg.Pool` (server-side only), **not** the Supabase Data REST API (`anon`/`authenticated` Data API access is closed via RLS and `REVOKE ALL`).
 
 1. **Local Windows / persistent Express development (IPv4-compatible):**
-   Copy the exact **Session pooler** URI from **Supabase Dashboard → CampusFix (`pgndlvqofguakgqjvsof`) → Connect → Session pooler**. Never invent the pooler hostname, username, or password.
+   Copy the exact **Session pooler** URI from **Supabase Dashboard → CampusFix (`pgndlvqofguakgqjvsof`) → Connect → Session pooler**. Never invent the pooler hostname, username, or password. Non-local `DATABASE_URL` URIs enforce TLS certificate verification (`rejectUnauthorized: true`); insecure parameters such as `sslmode=disable`, `sslmode=prefer`, or `sslmode=no-verify` are rejected at startup.
 2. **Production hosting:** Verify the hosting platform's network (IPv6 vs. IPv4, long-lived server vs. serverless) before choosing Direct IPv6, Session pooler (`5432`), or Transaction pooler (`6543`).
 3. **Secrets safety:** Enter `DATABASE_URL`, `GEMINI_API_KEY`, `JWT_SECRET`, and optional `DEMO_SEED_PASSWORD` only in your local gitignored `.env` file (copied from `.env.example`). Never commit `.env`, print secrets, or expose them in `VITE_*` variables.
 

@@ -1,6 +1,6 @@
 import { Pool } from "pg";
 import type { DatabaseHealthStatus } from "@campusfix/shared";
-import type { AppConfig } from "../config/env.js";
+import { isLocalDatabaseHostName, type AppConfig } from "../config/env.js";
 
 export interface DatabaseHealthResult {
   configured: boolean;
@@ -14,11 +14,41 @@ export type DatabaseHealthChecker = () => Promise<DatabaseHealthResult>;
 
 export function isLocalDatabaseHost(connectionString: string): boolean {
   try {
-    const host = new URL(connectionString).hostname.toLowerCase();
-    return host === "localhost" || host === "127.0.0.1" || host === "::1";
+    return isLocalDatabaseHostName(new URL(connectionString).hostname);
   } catch {
     return false;
   }
+}
+
+/**
+ * Normalizes non-local DATABASE_URL query parameters so pg-connection-string
+ * does not overwrite our explicit TLS verification config or emit sslmode warnings.
+ */
+export function preparePoolConnectionConfig(connectionString: string): {
+  connectionString: string;
+  isLocal: boolean;
+} {
+  const parsed = new URL(connectionString);
+  const isLocal = isLocalDatabaseHostName(parsed.hostname);
+
+  if (isLocal) {
+    return { connectionString, isLocal: true };
+  }
+
+  const hasCustomCertFiles =
+    parsed.searchParams.has("sslcert") ||
+    parsed.searchParams.has("sslkey") ||
+    parsed.searchParams.has("sslrootcert");
+
+  parsed.searchParams.delete("uselibpqcompat");
+  if (hasCustomCertFiles) {
+    parsed.searchParams.set("sslmode", "verify-full");
+  } else {
+    parsed.searchParams.delete("sslmode");
+    parsed.searchParams.delete("ssl");
+  }
+
+  return { connectionString: parsed.toString(), isLocal: false };
 }
 
 /**
@@ -32,9 +62,11 @@ export function createDatabasePool(
     return null;
   }
 
-  const isLocal = isLocalDatabaseHost(config.DATABASE_URL);
+  const { connectionString, isLocal } = preparePoolConnectionConfig(
+    config.DATABASE_URL
+  );
   return new Pool({
-    connectionString: config.DATABASE_URL,
+    connectionString,
     max: config.PG_POOL_MAX,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 5_000,

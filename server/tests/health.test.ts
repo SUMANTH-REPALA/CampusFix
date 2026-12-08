@@ -1,3 +1,4 @@
+import { Client } from "pg";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
@@ -53,6 +54,20 @@ describe("GET /api/health", () => {
     expect(pool?.options.max).toBe(5);
     expect(pool?.options.ssl).toEqual({ rejectUnauthorized: true });
     await pool?.end();
+
+    // Verify pg's internal ConnectionParameters preserves rejectUnauthorized: true even when ?sslmode=require is present
+    const sslModeConfig = parseEnv({
+      ...config,
+      PORT: String(config.PORT),
+      DATABASE_URL: `postgresql://postgres.ref:${secretPassword}@pooler.example.supabase.com:5432/postgres?sslmode=require`,
+    });
+    const sslModePool = createDatabasePool(sslModeConfig);
+    expect(sslModePool).not.toBeNull();
+    const client = new Client(sslModePool!.options);
+    expect(client.connectionParameters.ssl).toEqual({
+      rejectUnauthorized: true,
+    });
+    await sslModePool?.end();
 
     const connectedApp = createApp(config, {
       dbHealthChecker: async () => ({

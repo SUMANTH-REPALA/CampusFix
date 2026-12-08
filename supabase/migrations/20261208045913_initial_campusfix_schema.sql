@@ -297,6 +297,11 @@ REVOKE ALL ON TABLE public.request_audit_events FROM anon, authenticated;
 REVOKE ALL ON TABLE public.agent_executions FROM anon, authenticated;
 REVOKE ALL ON TABLE public.agent_tool_traces FROM anon, authenticated;
 
+-- Revoke default PUBLIC EXECUTE on trigger-only functions (triggers execute under
+-- privileges checked at CREATE TRIGGER time; owner retains CREATE TRIGGER authority)
+REVOKE ALL ON FUNCTION public.set_updated_at() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.prevent_append_only_mutation() FROM PUBLIC, anon, authenticated;
+
 -- Explicit deny-all Data API policies for anon/authenticated until a direct client path is explicitly designed
 CREATE POLICY deny_all_user_profiles ON public.user_profiles FOR ALL TO anon, authenticated USING (false) WITH CHECK (false);
 CREATE POLICY deny_all_service_policies ON public.service_policies FOR ALL TO anon, authenticated USING (false) WITH CHECK (false);

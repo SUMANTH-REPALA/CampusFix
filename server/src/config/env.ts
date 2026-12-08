@@ -5,22 +5,81 @@ const OptionalNonEmptyString = z.preprocess(
   z.string().min(1).optional()
 );
 
+const INSECURE_SSL_MODES = new Set([
+  "disable",
+  "allow",
+  "prefer",
+  "no-verify",
+]);
+
+export function isLocalDatabaseHostName(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  return host === "localhost" || host === "127.0.0.1" || host === "::1";
+}
+
 const OptionalPostgresUrl = z.preprocess(
   (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
   z
     .string()
-    .refine((value) => {
+    .superRefine((value, ctx) => {
+      let parsed: URL;
       try {
-        const parsed = new URL(value);
-        return (
-          (parsed.protocol === "postgres:" ||
-            parsed.protocol === "postgresql:") &&
-          Boolean(parsed.hostname)
-        );
+        parsed = new URL(value);
       } catch {
-        return false;
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "DATABASE_URL must be a valid postgres:// or postgresql:// connection URI",
+        });
+        return;
       }
-    }, "DATABASE_URL must be a valid postgres:// or postgresql:// connection URI")
+
+      if (
+        (parsed.protocol !== "postgres:" &&
+          parsed.protocol !== "postgresql:") ||
+        !parsed.hostname
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "DATABASE_URL must be a valid postgres:// or postgresql:// connection URI",
+        });
+        return;
+      }
+
+      if (!isLocalDatabaseHostName(parsed.hostname)) {
+        const sslmode = parsed.searchParams.get("sslmode")?.toLowerCase();
+        const ssl = parsed.searchParams.get("ssl")?.toLowerCase();
+        const compat = parsed.searchParams
+          .get("uselibpqcompat")
+          ?.toLowerCase();
+
+        if (sslmode && INSECURE_SSL_MODES.has(sslmode)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message:
+              "Non-local DATABASE_URL cannot use insecure sslmode (disable/allow/prefer/no-verify)",
+          });
+        }
+        if (ssl === "0" || ssl === "false" || ssl === "no-verify") {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message:
+              "Non-local DATABASE_URL cannot disable TLS certificate verification",
+          });
+        }
+        if (
+          compat === "true" &&
+          (sslmode === "require" || sslmode === "verify-ca")
+        ) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message:
+              "Non-local DATABASE_URL with uselibpqcompat=true must use sslmode=verify-full",
+          });
+        }
+      }
+    })
     .optional()
 );
 

@@ -62,6 +62,29 @@ describe("Environment configuration validation", () => {
     ).toThrow(/PG_POOL_MAX/);
   });
 
+  it("rejects insecure SSL query parameters on non-local DATABASE_URL without echoing secrets", () => {
+    const secretPass = "secret-db-pass-never-echo";
+    for (const query of [
+      "sslmode=disable",
+      "sslmode=prefer",
+      "sslmode=no-verify",
+      "ssl=false",
+      "uselibpqcompat=true&sslmode=require",
+    ]) {
+      let msg = "";
+      try {
+        parseEnv({
+          ...VALID_BASE,
+          DATABASE_URL: `postgresql://postgres:${secretPass}@pooler.example.supabase.com:5432/postgres?${query}`,
+        });
+      } catch (err) {
+        msg = (err as Error).message;
+      }
+      expect(msg).toContain("DATABASE_URL");
+      expect(msg).not.toContain(secretPass);
+    }
+  });
+
   it("rejects DEMO_SEED_PASSWORD when NODE_ENV is production", () => {
     expect(() =>
       parseEnv({

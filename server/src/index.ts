@@ -21,14 +21,25 @@ async function bootstrap(): Promise<void> {
     );
   });
 
+  let shuttingDown = false;
   const shutdown = async () => {
-    server.close();
+    if (shuttingDown) {
+      return;
+    }
+    shuttingDown = true;
+    await new Promise<void>((resolve) => {
+      server.close(() => resolve());
+    });
     if (dbPool) {
       await dbPool.end();
     }
   };
-  process.once("SIGINT", shutdown);
-  process.once("SIGTERM", shutdown);
+  process.once("SIGINT", () => {
+    void shutdown();
+  });
+  process.once("SIGTERM", () => {
+    void shutdown();
+  });
 }
 
 bootstrap().catch((err: unknown) => {
