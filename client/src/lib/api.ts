@@ -116,6 +116,24 @@ export async function loginWithDemoRole(
   return LoginResponseSchema.parse(await res.json());
 }
 
+export async function loginWithReviewerDemo(
+  role: UserRole,
+  reviewerCode: string
+): Promise<{ token: string; user: AuthUser }> {
+  const res = await fetch(buildApiUrl("/api/auth/reviewer-demo"), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Reviewer-Code": reviewerCode,
+    },
+    body: JSON.stringify({ role }),
+  });
+  if (!res.ok) {
+    throw new ApiError(await parseErrorMessage(res), res.status);
+  }
+  return LoginResponseSchema.parse(await res.json());
+}
+
 export async function fetchCurrentUser(token: string): Promise<AuthUser> {
   const res = await fetch(buildApiUrl("/api/auth/me"), {
     headers: authHeaders(token),

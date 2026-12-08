@@ -19,7 +19,8 @@ export async function verifyPassword(
 
 export async function signAuthToken(
   user: AuthUser,
-  jwtSecret: string
+  jwtSecret: string,
+  expiresIn = "2h"
 ): Promise<string> {
   const key = new TextEncoder().encode(jwtSecret);
   return new SignJWT({
@@ -33,7 +34,7 @@ export async function signAuthToken(
     .setIssuer(JWT_ISSUER)
     .setAudience(JWT_AUDIENCE)
     .setIssuedAt()
-    .setExpirationTime("2h")
+    .setExpirationTime(expiresIn)
     .sign(key);
 }
 

@@ -1,4 +1,4 @@
-import { SignJWT } from "jose";
+import { jwtVerify, SignJWT } from "jose";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
@@ -7,6 +7,7 @@ import {
   seedDemoUsersIfEnabled,
 } from "../src/auth/store.js";
 import { parseEnv } from "../src/config/env.js";
+import { constantTimeSecretMatch } from "../src/routes/auth.js";
 
 const TEST_DEMO_PASS = "SyntheticDemo!2026";
 
@@ -320,5 +321,230 @@ describe("Authentication, JWT verification, and RBAC boundaries", () => {
       .post("/api/auth/demo")
       .send({ role: "admin" });
     expect(blockedProd.status).toBe(403);
+  });
+
+  it("enforces constantTimeSecretMatch across equal/unequal lengths and missing values", () => {
+    const expected = "Synthetic-Reviewer-Secret-Code-At-Least-32-Chars-01";
+    expect(constantTimeSecretMatch(expected, expected)).toBe(true);
+    expect(
+      constantTimeSecretMatch(
+        "Synthetic-Reviewer-Secret-Code-At-Least-32-Chars-02",
+        expected
+      )
+    ).toBe(false);
+    expect(constantTimeSecretMatch("short", expected)).toBe(false);
+    expect(constantTimeSecretMatch(undefined, expected)).toBe(false);
+    expect(constantTimeSecretMatch(expected, "too-short-secret")).toBe(false);
+  });
+
+  it("protects POST /api/auth/reviewer-demo with fail-closed gates, rate limits, fixed mapping, short-lived JWTs, and RBAC while preserving normal login", async () => {
+    const reviewerCode = "Test-Only-Reviewer-Code-Synthetic-Min-32-Chars-2026";
+    const { store } = setupTestServer();
+    await seedDemoUsersIfEnabled(store, {
+      NODE_ENV: "test",
+      DEMO_SEED_PASSWORD: TEST_DEMO_PASS,
+    });
+
+    // 1. Disabled by default -> 403 generic denial even if header matches a secret
+    const disabledCfg = parseEnv({
+      NODE_ENV: "production",
+      PORT: "4000",
+      CORS_ORIGIN: "https://preview.campusfix.example",
+      JWT_SECRET: "prod-only-jwt-secret-that-is-at-least-32-chars",
+      DATABASE_URL: "postgresql://postgres:secret@aws-1.pooler.supabase.com:6543/postgres",
+      REVIEWER_ACCESS_ENABLED: "false",
+      REVIEWER_ACCESS_CODE: reviewerCode,
+    });
+    const disabledApp = createApp(disabledCfg, { authStore: store });
+    const disabledRes = await request(disabledApp)
+      .post("/api/auth/reviewer-demo")
+      .set("X-Reviewer-Code", reviewerCode)
+      .send({ role: "requester" });
+    expect(disabledRes.status).toBe(403);
+    expect(disabledRes.body.error).toBe("Reviewer demo access is unavailable.");
+
+    // 2. Enabled production config with rate limiter
+    const enabledCfg = parseEnv({
+      NODE_ENV: "production",
+      PORT: "4000",
+      CORS_ORIGIN: "https://preview.campusfix.example",
+      JWT_SECRET: "prod-only-jwt-secret-that-is-at-least-32-chars",
+      DATABASE_URL: "postgresql://postgres:secret@aws-1.pooler.supabase.com:6543/postgres",
+      REVIEWER_ACCESS_ENABLED: "true",
+      REVIEWER_ACCESS_CODE: reviewerCode,
+    });
+    const app = createApp(enabledCfg, {
+      authStore: store,
+      reviewerRateLimitMax: 10,
+    });
+
+    // Missing header -> 403
+    expect(
+      (
+        await request(app)
+          .post("/api/auth/reviewer-demo")
+          .send({ role: "requester" })
+      ).status
+    ).toBe(403);
+
+    // Invalid header -> 403
+    expect(
+      (
+        await request(app)
+          .post("/api/auth/reviewer-demo")
+          .set("X-Reviewer-Code", "wrong-reviewer-code-value-min-32-chars")
+          .send({ role: "requester" })
+      ).status
+    ).toBe(403);
+
+    // Passing code in URL query parameters -> strictly rejected (403)
+    expect(
+      (
+        await request(app)
+          .post(`/api/auth/reviewer-demo?code=${encodeURIComponent(reviewerCode)}`)
+          .set("X-Reviewer-Code", reviewerCode)
+          .send({ role: "requester" })
+      ).status
+    ).toBe(403);
+
+    // Unsupported role or client identity/role tampering -> 400
+    expect(
+      (
+        await request(app)
+          .post("/api/auth/reviewer-demo")
+          .set("X-Reviewer-Code", reviewerCode)
+          .send({ role: "superadmin" })
+      ).status
+    ).toBe(400);
+
+    expect(
+      (
+        await request(app)
+          .post("/api/auth/reviewer-demo")
+          .set("X-Reviewer-Code", reviewerCode)
+          .send({
+            role: "requester",
+            email: "admin@campusfix.demo",
+            id: "00000000-0000-4000-8000-000000000103",
+          })
+      ).status
+    ).toBe(400);
+
+    // Valid requester / staff / admin reviewer sign-in issues 1h JWTs mapped server-side
+    const reqDemo = await request(app)
+      .post("/api/auth/reviewer-demo")
+      .set("X-Reviewer-Code", reviewerCode)
+      .send({ role: "requester" });
+    expect(reqDemo.status).toBe(200);
+    expect(reqDemo.body.user.email).toBe("requester@campusfix.demo");
+    expect(reqDemo.body.user.role).toBe("requester");
+
+    const verifiedJwt = await jwtVerify(
+      reqDemo.body.token as string,
+      new TextEncoder().encode(enabledCfg.JWT_SECRET),
+      { issuer: "campusfix-api", audience: "campusfix-client", algorithms: ["HS256"] }
+    );
+    expect(verifiedJwt.payload.role).toBe("requester");
+    const ttlSec = (verifiedJwt.payload.exp ?? 0) - (verifiedJwt.payload.iat ?? 0);
+    expect(ttlSec).toBe(3600);
+
+    // Requester token RBAC: /me & /scopes/requester pass; /scopes/staff & /scopes/admin denied (403)
+    expect(
+      (
+        await request(app)
+          .get("/api/auth/me")
+          .set("Authorization", `Bearer ${reqDemo.body.token as string}`)
+      ).status
+    ).toBe(200);
+    expect(
+      (
+        await request(app)
+          .get("/api/auth/scopes/staff")
+          .set("Authorization", `Bearer ${reqDemo.body.token as string}`)
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await request(app)
+          .get("/api/auth/scopes/admin")
+          .set("Authorization", `Bearer ${reqDemo.body.token as string}`)
+      ).status
+    ).toBe(403);
+
+    const staffDemo = await request(app)
+      .post("/api/auth/reviewer-demo")
+      .set("X-Reviewer-Code", reviewerCode)
+      .send({ role: "staff" });
+    expect(staffDemo.status).toBe(200);
+    expect(staffDemo.body.user.email).toBe("staff@campusfix.demo");
+    expect(
+      (
+        await request(app)
+          .get("/api/auth/scopes/staff")
+          .set("Authorization", `Bearer ${staffDemo.body.token as string}`)
+      ).status
+    ).toBe(200);
+    expect(
+      (
+        await request(app)
+          .get("/api/auth/scopes/admin")
+          .set("Authorization", `Bearer ${staffDemo.body.token as string}`)
+      ).status
+    ).toBe(403);
+
+    const adminDemo = await request(app)
+      .post("/api/auth/reviewer-demo")
+      .set("X-Reviewer-Code", reviewerCode)
+      .send({ role: "admin" });
+    expect(adminDemo.status).toBe(200);
+    expect(adminDemo.body.user.email).toBe("admin@campusfix.demo");
+    expect(
+      (
+        await request(app)
+          .get("/api/auth/scopes/admin")
+          .set("Authorization", `Bearer ${adminDemo.body.token as string}`)
+      ).status
+    ).toBe(200);
+
+    // Rate limiter triggers 429 cleanly after configured cap (3 attempts max on dedicated instance)
+    const rateLimitedApp = createApp(enabledCfg, {
+      authStore: store,
+      reviewerRateLimitMax: 2,
+    });
+    await request(rateLimitedApp)
+      .post("/api/auth/reviewer-demo")
+      .set("X-Reviewer-Code", "wrong-code")
+      .send({ role: "requester" });
+    await request(rateLimitedApp)
+      .post("/api/auth/reviewer-demo")
+      .set("X-Reviewer-Code", "wrong-code")
+      .send({ role: "requester" });
+    const throttledRes = await request(rateLimitedApp)
+      .post("/api/auth/reviewer-demo")
+      .set("X-Reviewer-Code", reviewerCode)
+      .send({ role: "requester" });
+    expect(throttledRes.status).toBe(429);
+
+    // Normal standard email/password login remains completely unaffected
+    const standardLoginOk = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "requester@campusfix.demo", password: TEST_DEMO_PASS });
+    expect(standardLoginOk.status).toBe(200);
+
+    const standardLoginBad = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "requester@campusfix.demo", password: "wrong-password-123" });
+    expect(standardLoginBad.status).toBe(401);
+
+    // Inactive profile or mismatched role rejected cleanly on /reviewer-demo
+    const reqProfile = await store.findByEmail("requester@campusfix.demo");
+    if (reqProfile) {
+      await store.upsertUser({ ...reqProfile, isActive: false });
+    }
+    const inactiveRes = await request(app)
+      .post("/api/auth/reviewer-demo")
+      .set("X-Reviewer-Code", reviewerCode)
+      .send({ role: "requester" });
+    expect(inactiveRes.status).toBe(403);
   });
 });

@@ -94,4 +94,46 @@ describe("Environment configuration validation", () => {
       })
     ).toThrow(/DEMO_SEED_PASSWORD/);
   });
+
+  it("enforces fail-closed validation on REVIEWER_ACCESS_ENABLED and REVIEWER_ACCESS_CODE", () => {
+    const defaultCfg = parseEnv(VALID_BASE);
+    expect(defaultCfg.REVIEWER_ACCESS_ENABLED).toBe(false);
+    expect(defaultCfg.REVIEWER_ACCESS_CODE).toBeUndefined();
+
+    const falseStrCfg = parseEnv({
+      ...VALID_BASE,
+      REVIEWER_ACCESS_ENABLED: "false",
+    });
+    expect(falseStrCfg.REVIEWER_ACCESS_ENABLED).toBe(false);
+
+    expect(() =>
+      parseEnv({
+        ...VALID_BASE,
+        REVIEWER_ACCESS_ENABLED: "true",
+      })
+    ).toThrow(/REVIEWER_ACCESS_CODE/);
+
+    const shortCode = "too-short-reviewer-code";
+    let errMsg = "";
+    try {
+      parseEnv({
+        ...VALID_BASE,
+        REVIEWER_ACCESS_ENABLED: "true",
+        REVIEWER_ACCESS_CODE: shortCode,
+      });
+    } catch (err) {
+      errMsg = (err as Error).message;
+    }
+    expect(errMsg).toContain("REVIEWER_ACCESS_CODE");
+    expect(errMsg).not.toContain(shortCode);
+
+    const validCfg = parseEnv({
+      ...VALID_BASE,
+      NODE_ENV: "production",
+      DATABASE_URL: "postgresql://postgres:secret@db.example.supabase.co:6543/postgres",
+      REVIEWER_ACCESS_ENABLED: "true",
+      REVIEWER_ACCESS_CODE: "R3v1ewer-Access-Code-Synthetic-32CharsMin!",
+    });
+    expect(validCfg.REVIEWER_ACCESS_ENABLED).toBe(true);
+  });
 });

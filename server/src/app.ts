@@ -31,6 +31,7 @@ export interface CreateAppOptions {
   dbPool?: Pool | null;
   dbHealthChecker?: DatabaseHealthChecker;
   geminiRunner?: GeminiInteractionRunner;
+  reviewerRateLimitMax?: number;
 }
 
 export function createApp(
@@ -77,11 +78,23 @@ export function createApp(
     cors({
       origin: config.CORS_ORIGIN,
       methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-      allowedHeaders: ["Content-Type", "Authorization"],
+      allowedHeaders: ["Content-Type", "Authorization", "X-Reviewer-Code"],
       credentials: false,
     })
   );
   app.use(express.json({ limit: "64kb" }));
+
+  const reviewerAuthLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max:
+      options.reviewerRateLimitMax ??
+      (config.NODE_ENV === "test" ? 1000 : 12),
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: {
+      error: "Too many reviewer access attempts; try again later.",
+    },
+  });
 
   const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -100,6 +113,7 @@ export function createApp(
   });
 
   app.use("/api/health", createHealthRouter(config, dbHealthChecker));
+  app.use("/api/auth/reviewer-demo", reviewerAuthLimiter);
   app.use("/api/auth", authLimiter, createAuthRouter(config, authStore));
   app.use("/api/requests", apiLimiter, createRequestsRouter(config, requestsDeps));
   app.use("/api/admin", apiLimiter, createAdminRouter(config, adminDeps));

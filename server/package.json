@@ -8,6 +8,7 @@
     "start": "node --env-file-if-exists=../.env dist/index.js",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "seed:hosted": "tsx --env-file-if-exists=../.env src/db/hostedSeed.ts",
     "test": "vitest run"
   },
   "dependencies": {

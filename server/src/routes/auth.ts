@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import {
@@ -28,8 +29,88 @@ const DEMO_EMAIL_BY_ROLE: Readonly<Record<UserRole, string>> = {
   admin: "admin@campusfix.demo",
 };
 
+/**
+ * Compares a submitted reviewer code against the configured secret in constant time
+ * over fixed-length SHA-256 digests so secret length never leaks through timing.
+ */
+export function constantTimeSecretMatch(
+  submitted: string | undefined,
+  expected: string | undefined
+): boolean {
+  if (!submitted || !expected || expected.length < 32) {
+    return false;
+  }
+  const submittedDigest = crypto
+    .createHash("sha256")
+    .update(Buffer.from(submitted, "utf8"))
+    .digest();
+  const expectedDigest = crypto
+    .createHash("sha256")
+    .update(Buffer.from(expected, "utf8"))
+    .digest();
+  return crypto.timingSafeEqual(submittedDigest, expectedDigest);
+}
+
 export function createAuthRouter(config: AppConfig, store: AuthStore): Router {
   const router = Router();
+
+  router.post("/reviewer-demo", async (req, res, next) => {
+    try {
+      // Fail closed when disabled, misconfigured, or supplied via URL query parameters
+      const hasQuerySecret =
+        Object.keys(req.query).length > 0 &&
+        ("code" in req.query ||
+          "reviewerCode" in req.query ||
+          "x-reviewer-code" in req.query);
+
+      if (
+        !config.REVIEWER_ACCESS_ENABLED ||
+        !config.REVIEWER_ACCESS_CODE ||
+        hasQuerySecret
+      ) {
+        res.status(403).json({
+          error: "Reviewer demo access is unavailable.",
+        });
+        return;
+      }
+
+      const submittedCode = req.header("x-reviewer-code");
+      if (!constantTimeSecretMatch(submittedCode, config.REVIEWER_ACCESS_CODE)) {
+        res.status(403).json({
+          error: "Reviewer demo access is unavailable.",
+        });
+        return;
+      }
+
+      const parsed = DemoLoginRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: "Invalid reviewer role selection" });
+        return;
+      }
+
+      const targetEmail = DEMO_EMAIL_BY_ROLE[parsed.data.role];
+      const user = await store.findByEmail(targetEmail);
+      if (!user || !user.isActive || user.role !== parsed.data.role) {
+        res.status(403).json({
+          error: "Reviewer demo access is unavailable.",
+        });
+        return;
+      }
+
+      const actor = {
+        id: user.id,
+        email: user.email,
+        fullName: user.fullName,
+        role: user.role,
+        queueScope: user.queueScope,
+      };
+      const token = await signAuthToken(actor, config.JWT_SECRET, "1h");
+
+      res.status(200).json({ token, user: actor });
+    } catch (err) {
+      next(err);
+    }
+  });
 
   router.post("/demo", async (req, res, next) => {
     try {

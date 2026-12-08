@@ -103,6 +103,22 @@ export const EnvSchema = z
         .min(10, "DEMO_SEED_PASSWORD must be at least 10 characters")
         .optional()
     ),
+    REVIEWER_ACCESS_ENABLED: z.preprocess((v) => {
+      if (typeof v === "boolean") return v;
+      if (typeof v === "string") {
+        const norm = v.trim().toLowerCase();
+        if (norm === "" || norm === "false") return false;
+        if (norm === "true") return true;
+      }
+      return v;
+    }, z.boolean().default(false)),
+    REVIEWER_ACCESS_CODE: z.preprocess(
+      (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+      z
+        .string()
+        .min(32, "REVIEWER_ACCESS_CODE must be at least 32 characters long")
+        .optional()
+    ),
     GEMINI_API_KEY: OptionalNonEmptyString,
     GEMINI_MODEL: z.string().min(1).default("gemini-3.8-flash"),
     DATABASE_URL: OptionalPostgresUrl,
@@ -115,6 +131,14 @@ export const EnvSchema = z
         code: z.ZodIssueCode.custom,
         path: ["DEMO_SEED_PASSWORD"],
         message: "DEMO_SEED_PASSWORD must not be set in production",
+      });
+    }
+    if (val.REVIEWER_ACCESS_ENABLED && !val.REVIEWER_ACCESS_CODE) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["REVIEWER_ACCESS_CODE"],
+        message:
+          "REVIEWER_ACCESS_CODE is required when REVIEWER_ACCESS_ENABLED is true",
       });
     }
   });
