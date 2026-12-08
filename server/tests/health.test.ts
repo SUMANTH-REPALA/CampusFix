@@ -92,7 +92,7 @@ describe("GET /api/health", () => {
       } as never),
     });
     const unavailableRes = await request(unavailableApp).get("/api/health");
-    expect(unavailableRes.status).toBe(200);
+    expect(unavailableRes.status).toBe(503);
     expect(unavailableRes.body.ok).toBe(false);
     expect(unavailableRes.body.database.configured).toBe(true);
     expect(unavailableRes.body.database.connected).toBe(false);
@@ -112,7 +112,7 @@ describe("GET /api/health", () => {
 
     const unconfiguredProdApp = createApp(prodConfig);
     const unconfiguredRes = await request(unconfiguredProdApp).get("/api/health");
-    expect(unconfiguredRes.status).toBe(200);
+    expect(unconfiguredRes.status).toBe(503);
     expect(unconfiguredRes.body.ok).toBe(false);
     expect(unconfiguredRes.body.database.persistenceImplemented).toBe(false);
 
@@ -127,5 +127,43 @@ describe("GET /api/health", () => {
         },
       } as never)
     ).rejects.toThrow(/SELECT 1/i);
+  });
+
+  it("supports X-Forwarded-For under reverse proxy and optional DATABASE_SSL_CA PEM normalization", async () => {
+    const config = parseEnv({
+      NODE_ENV: "test",
+      PORT: "4000",
+      CORS_ORIGIN: "https://preview.campusfix.example",
+      JWT_SECRET: "test-only-jwt-secret-that-is-at-least-32-chars",
+      DATABASE_URL:
+        "postgresql://postgres:secret@aws-1.pooler.supabase.com:6543/postgres",
+      DATABASE_SSL_CA:
+        "-----BEGIN CERTIFICATE-----\\nTESTCERTLINE\\n-----END CERTIFICATE-----",
+      PG_POOL_MAX: "2",
+    });
+
+    const pool = createDatabasePool(config);
+    expect(pool?.options.max).toBe(2);
+    expect(pool?.options.ssl).toEqual({
+      rejectUnauthorized: true,
+      ca: "-----BEGIN CERTIFICATE-----\nTESTCERTLINE\n-----END CERTIFICATE-----",
+    });
+    await pool?.end();
+
+    const app = createApp(config, {
+      dbHealthChecker: async () => ({
+        configured: true,
+        connected: true,
+        status: "connected",
+        engine: "postgresql",
+        persistenceImplemented: true,
+      }),
+    });
+
+    const res = await request(app)
+      .get("/api/health")
+      .set("X-Forwarded-For", "203.0.113.42");
+    expect(res.status).toBe(200);
+    expect(res.body.ok).toBe(true);
   });
 });

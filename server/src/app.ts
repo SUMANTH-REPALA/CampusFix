@@ -70,6 +70,7 @@ export function createApp(
     adminDeps = { requestRepo, policyRepo };
   }
 
+  app.set("trust proxy", 1);
   app.disable("x-powered-by");
   app.use(helmet());
   app.use(

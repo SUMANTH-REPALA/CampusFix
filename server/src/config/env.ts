@@ -106,6 +106,7 @@ export const EnvSchema = z
     GEMINI_API_KEY: OptionalNonEmptyString,
     GEMINI_MODEL: z.string().min(1).default("gemini-3.8-flash"),
     DATABASE_URL: OptionalPostgresUrl,
+    DATABASE_SSL_CA: OptionalNonEmptyString,
     PG_POOL_MAX: z.coerce.number().int().min(1).max(10).default(5),
   })
   .superRefine((val, ctx) => {

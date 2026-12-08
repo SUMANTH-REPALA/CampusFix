@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createCampusFixFoundationGraph } from "../src/agent/foundationGraph.js";
 import {
+  createSdkInteractionRunner,
   GeminiClassificationAdapter,
   getClassificationJsonSchema,
   type GeminiInteractionRunner,
@@ -191,5 +192,118 @@ describe("Gemini adapter (mocked) and LangGraph.js foundation", () => {
     expect(abortFallback.classification.abstain).toBe(true);
     expect(abortFallback.classification.needsReview).toBe(true);
     expect(abortFallback.errorSummary).toContain("aborted");
+  });
+
+  it("enforces hard timeout when transport ignores AbortSignal and handles persistent HTTP 503 fallback", async () => {
+    let observedAbortedSignal = false;
+    const hungTransportAdapter = new GeminiClassificationAdapter({
+      model: "gemini-3.8-flash",
+      timeoutMs: 25,
+      maxRetries: 0,
+      runner: {
+        createStructuredInteraction({ signal }) {
+          signal?.addEventListener("abort", () => {
+            observedAbortedSignal = true;
+          });
+          // Deliberately ignores AbortSignal and never resolves
+          return new Promise(() => {});
+        },
+      },
+    });
+
+    const startedAt = Date.now();
+    const timeoutRes = await hungTransportAdapter.classifyWithFallback({
+      title: "Elevator stuck between floors",
+      building: "Library Annex",
+      locationDetail: "North elevator",
+      description: "Elevator stopped moving and alarm light is flashing.",
+    });
+    const elapsedMs = Date.now() - startedAt;
+
+    expect(observedAbortedSignal).toBe(true);
+    expect(elapsedMs).toBeLessThan(1_000);
+    expect(timeoutRes.usedFallback).toBe(true);
+    expect(timeoutRes.attempts).toBe(1);
+    expect(timeoutRes.classification.abstain).toBe(true);
+    expect(timeoutRes.classification.needsReview).toBe(true);
+    expect(timeoutRes.errorSummary).toMatch(/timeout exceeded \(25ms\)/i);
+
+    let outageCalls = 0;
+    const http503Adapter = new GeminiClassificationAdapter({
+      model: "gemini-3.8-flash",
+      timeoutMs: 1_000,
+      maxRetries: 1,
+      retryDelayMs: 5,
+      runner: {
+        async createStructuredInteraction() {
+          outageCalls += 1;
+          throw Object.assign(
+            new Error("Upstream HTTP 503 Service Unavailable"),
+            { status: 503 }
+          );
+        },
+      },
+    });
+
+    const serviceUnavailableRes = await http503Adapter.classifyWithFallback({
+      title: "Projector offline in Room 202",
+      building: "Academic Block B",
+      locationDetail: "Room 202",
+      description: "Ceiling projector shows no signal from lecture podium.",
+    });
+
+    expect(outageCalls).toBe(2);
+    expect(serviceUnavailableRes.usedFallback).toBe(true);
+    expect(serviceUnavailableRes.attempts).toBe(2);
+    expect(serviceUnavailableRes.classification.abstain).toBe(true);
+    expect(serviceUnavailableRes.classification.needsReview).toBe(true);
+    expect(serviceUnavailableRes.errorSummary).toContain("503");
+  });
+
+  it("disables SDK internal retries and bounds SDK timeout in createSdkInteractionRunner", async () => {
+    let capturedParams: Record<string, unknown> | undefined;
+    let capturedOptions: Record<string, unknown> | undefined;
+
+    const runner = createSdkInteractionRunner("mock-api-key", 4_500, {
+      interactions: {
+        async create(params, options) {
+          capturedParams = params;
+          capturedOptions = options as Record<string, unknown>;
+          return {
+            output_text: JSON.stringify({
+              category: "IT_HARDWARE",
+              summary: "Projector lamp fault in Room 202.",
+              priority: "MEDIUM",
+              confidence: 0.87,
+              rationale: "Hardware display device issue.",
+              missingInfo: [],
+              abstain: false,
+              needsReview: false,
+              safetySignals: [],
+            }),
+          };
+        },
+      },
+    });
+
+    const controller = new AbortController();
+    const res = await runner.createStructuredInteraction({
+      model: "gemini-3.8-flash",
+      input: "Projector broken",
+      jsonSchema: getClassificationJsonSchema(),
+      signal: controller.signal,
+    });
+
+    expect(res.outputText).toBeTruthy();
+    expect(capturedParams).toMatchObject({
+      model: "gemini-3.8-flash",
+      store: false,
+      automatic_continuation: false,
+    });
+    expect(capturedOptions).toMatchObject({
+      retries: { strategy: "none" },
+      timeout_ms: 4_500,
+      signal: controller.signal,
+    });
   });
 });

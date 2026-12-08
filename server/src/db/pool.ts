@@ -56,7 +56,9 @@ export function preparePoolConnectionConfig(connectionString: string): {
  * Enforces TLS certificate verification (rejectUnauthorized: true) for non-local hosts.
  */
 export function createDatabasePool(
-  config: Pick<AppConfig, "DATABASE_URL" | "PG_POOL_MAX">
+  config: Pick<AppConfig, "DATABASE_URL" | "PG_POOL_MAX"> & {
+    DATABASE_SSL_CA?: string;
+  }
 ): Pool | null {
   if (!config.DATABASE_URL) {
     return null;
@@ -65,12 +67,17 @@ export function createDatabasePool(
   const { connectionString, isLocal } = preparePoolConnectionConfig(
     config.DATABASE_URL
   );
+  const normalizedCa = config.DATABASE_SSL_CA?.replace(/\\n/g, "\n");
   return new Pool({
     connectionString,
     max: config.PG_POOL_MAX,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 5_000,
-    ssl: isLocal ? undefined : { rejectUnauthorized: true },
+    ssl: isLocal
+      ? undefined
+      : normalizedCa
+        ? { rejectUnauthorized: true, ca: normalizedCa }
+        : { rejectUnauthorized: true },
   });
 }
 

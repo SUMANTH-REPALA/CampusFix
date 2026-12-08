@@ -28,7 +28,7 @@ export function createHealthRouter(
         },
       });
 
-      res.status(200).json(payload);
+      res.status(isHealthy ? 200 : 503).json(payload);
     } catch (err) {
       next(err);
     }

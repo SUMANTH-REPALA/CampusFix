@@ -21,6 +21,7 @@ export interface GeminiInteractionRunner {
     input: string;
     jsonSchema: Record<string, unknown>;
     signal?: AbortSignal;
+    timeoutMs?: number;
   }): Promise<{ outputText: string | undefined }>;
 }
 
@@ -69,25 +70,70 @@ export function getClassificationJsonSchema(): Record<string, unknown> {
   >;
 }
 
+type SdkInteractionsClient = {
+  interactions: {
+    create(
+      params: Record<string, unknown> & {
+        model: string;
+        input: string;
+        store: boolean;
+        automatic_continuation?: boolean;
+        response_format: {
+          type: "text";
+          mime_type: "application/json";
+          schema: Record<string, unknown>;
+        };
+      },
+      options?: {
+        retries?: { strategy: "none" };
+        timeout_ms?: number;
+        signal?: AbortSignal;
+      }
+    ): Promise<{ output_text?: string | undefined }>;
+  };
+};
+
 export function createSdkInteractionRunner(
-  apiKey: string
+  apiKey: string,
+  defaultTimeoutMs = DEFAULT_TIMEOUT_MS,
+  sdkClient?: SdkInteractionsClient
 ): GeminiInteractionRunner {
-  const ai = new GoogleGenAI({ apiKey });
+  const ai =
+    sdkClient ??
+    (new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        timeout: defaultTimeoutMs,
+        retryOptions: { attempts: 1 },
+      },
+    }) as unknown as SdkInteractionsClient);
 
   return {
-    async createStructuredInteraction({ model, input, jsonSchema, signal }) {
+    async createStructuredInteraction({
+      model,
+      input,
+      jsonSchema,
+      signal,
+      timeoutMs,
+    }) {
+      const effectiveTimeoutMs = timeoutMs ?? defaultTimeoutMs;
       const interaction = await ai.interactions.create(
         {
           model,
           input,
           store: false,
+          automatic_continuation: false,
           response_format: {
             type: "text",
             mime_type: "application/json",
             schema: jsonSchema,
           },
         },
-        signal ? { signal } : undefined
+        {
+          retries: { strategy: "none" },
+          timeout_ms: effectiveTimeoutMs,
+          ...(signal ? { signal } : {}),
+        }
       );
 
       return {
@@ -219,7 +265,7 @@ export class GeminiClassificationAdapter {
     if (options.runner) {
       this.runner = options.runner;
     } else if (options.apiKey) {
-      this.runner = createSdkInteractionRunner(options.apiKey);
+      this.runner = createSdkInteractionRunner(options.apiKey, this.timeoutMs);
     } else {
       this.runner = null;
     }
@@ -233,9 +279,47 @@ export class GeminiClassificationAdapter {
     return this.model;
   }
 
-  async classifySyntheticRequest(
-    request: GeminiClassificationInput
-  ): Promise<GeminiClassificationResult> {
+  private async invokeWithHardTimeout(params: {
+    input: string;
+    jsonSchema: Record<string, unknown>;
+    controller: AbortController;
+  }): Promise<{ outputText: string | undefined }> {
+    if (!this.runner) {
+      throw new Error("Gemini API is not configured on the server");
+    }
+
+    const requestPromise = this.runner.createStructuredInteraction({
+      model: this.model,
+      input: params.input,
+      jsonSchema: params.jsonSchema,
+      signal: params.controller.signal,
+      timeoutMs: this.timeoutMs,
+    });
+
+    // Guard against transports/mocks that ignore AbortSignal so calls never hang.
+    let hardTimer: ReturnType<typeof setTimeout> | undefined;
+    const timeoutPromise = new Promise<never>((_resolve, reject) => {
+      hardTimer = setTimeout(() => {
+        params.controller.abort();
+        // Prevent unhandled rejection if the abandoned request settles later.
+        void requestPromise.catch(() => {});
+        reject(new Error(`Gemini request timeout exceeded (${this.timeoutMs}ms)`));
+      }, this.timeoutMs);
+    });
+
+    try {
+      return await Promise.race([requestPromise, timeoutPromise]);
+    } finally {
+      if (hardTimer !== undefined) {
+        clearTimeout(hardTimer);
+      }
+    }
+  }
+
+  private async runWithRetries(request: GeminiClassificationInput): Promise<{
+    result: GeminiClassificationResult;
+    attempts: number;
+  }> {
     if (!this.runner) {
       throw new Error("Gemini API is not configured on the server");
     }
@@ -252,19 +336,19 @@ export class GeminiClassificationAdapter {
       `Description: ${request.description}`,
     ].join("\n");
 
+    const jsonSchema = getClassificationJsonSchema();
     let lastError: unknown;
+    let attemptsRun = 0;
 
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
-      const attempts = attempt + 1;
+      attemptsRun = attempt + 1;
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
 
       try {
-        const response = await this.runner.createStructuredInteraction({
-          model: this.model,
+        const response = await this.invokeWithHardTimeout({
           input: prompt,
-          jsonSchema: getClassificationJsonSchema(),
-          signal: controller.signal,
+          jsonSchema,
+          controller,
         });
 
         if (!response.outputText) {
@@ -288,27 +372,41 @@ export class GeminiClassificationAdapter {
         }
 
         return {
-          classification: validated.data,
-          model: this.model,
-          durationMs: Date.now() - startedAt,
-          usedFallback: false,
-          attempts,
-          errorSummary: null,
+          attempts: attemptsRun,
+          result: {
+            classification: validated.data,
+            model: this.model,
+            durationMs: Date.now() - startedAt,
+            usedFallback: false,
+            attempts: attemptsRun,
+            errorSummary: null,
+          },
         };
       } catch (err) {
         lastError = err;
         if (isNonRetryableValidationError(err) || attempt === this.maxRetries) {
-          throw err;
+          throw Object.assign(
+            err instanceof Error ? err : new Error(String(err)),
+            { attemptsRun }
+          );
         }
         await new Promise((resolve) => setTimeout(resolve, this.retryDelayMs));
-      } finally {
-        clearTimeout(timer);
       }
     }
 
-    throw lastError instanceof Error
-      ? lastError
-      : new Error("Gemini classification failed");
+    throw Object.assign(
+      lastError instanceof Error
+        ? lastError
+        : new Error("Gemini classification failed"),
+      { attemptsRun }
+    );
+  }
+
+  async classifySyntheticRequest(
+    request: GeminiClassificationInput
+  ): Promise<GeminiClassificationResult> {
+    const { result } = await this.runWithRetries(request);
+    return result;
   }
 
   /**
@@ -339,6 +437,10 @@ export class GeminiClassificationAdapter {
     } catch (err) {
       const errorSummary =
         err instanceof Error ? err.message : "Gemini request failed";
+      const attempts =
+        typeof (err as { attemptsRun?: unknown })?.attemptsRun === "number"
+          ? ((err as { attemptsRun: number }).attemptsRun)
+          : this.maxRetries + 1;
       return {
         classification: deterministicFallbackClassify(
           request,
@@ -347,7 +449,7 @@ export class GeminiClassificationAdapter {
         model: this.model,
         durationMs: Date.now() - startedAt,
         usedFallback: true,
-        attempts: this.maxRetries + 1,
+        attempts,
         errorSummary: errorSummary.slice(0, 240),
       };
     }

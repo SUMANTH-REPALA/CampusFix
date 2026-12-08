@@ -1,5 +1,7 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Express } from "express";
 import type { Pool } from "pg";
 import { parseEnv, type AppConfig } from "./config/env.js";
 import {
@@ -96,6 +98,43 @@ async function bootstrap(): Promise<void> {
   process.once("SIGTERM", () => {
     void shutdown();
   });
+}
+
+let cachedServerlessApp: Express | null = null;
+
+/**
+ * Lazily constructs and caches an Express application instance for serverless runtimes (e.g. Vercel).
+ * Refuses in-memory fallback when NODE_ENV=production without DATABASE_URL.
+ */
+export function getServerlessApp(): Express {
+  if (cachedServerlessApp) {
+    return cachedServerlessApp;
+  }
+  const config = parseEnv(process.env);
+  const dbPool = createDatabasePool(config);
+  if (config.NODE_ENV === "production" && !dbPool) {
+    throw new Error(
+      "DATABASE_URL is required in production mode; refusing in-memory fallback."
+    );
+  }
+  const dbHealthChecker = createDatabaseHealthChecker(dbPool, Boolean(dbPool));
+  const authStore: AuthStore = dbPool
+    ? new PostgresUserRepository(dbPool)
+    : new InMemoryAuthStore();
+  cachedServerlessApp = createApp(config, {
+    authStore,
+    dbPool,
+    dbHealthChecker,
+  });
+  return cachedServerlessApp;
+}
+
+export default function handler(
+  req: IncomingMessage,
+  res: ServerResponse
+): void {
+  const app = getServerlessApp();
+  app(req as never, res as never);
 }
 
 const entryFile = process.argv[1] ? path.resolve(process.argv[1]) : "";
