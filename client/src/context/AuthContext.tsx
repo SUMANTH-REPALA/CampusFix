@@ -6,8 +6,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { AuthUser, LoginRequest } from "@campusfix/shared";
-import { fetchCurrentUser, loginWithPassword } from "../lib/api";
+import type { AuthUser, LoginRequest, UserRole } from "@campusfix/shared";
+import {
+  fetchCurrentUser,
+  loginWithDemoRole,
+  loginWithPassword,
+} from "../lib/api";
 import { AuthContext, type AuthContextValue } from "./useAuth";
 
 const TOKEN_STORAGE_KEY = "campusfix_session_token";
@@ -83,6 +87,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const loginDemo = useCallback(async (role: UserRole) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await loginWithDemoRole(role);
+      skipNextVerifyTokenRef.current = result.token;
+      try {
+        window.sessionStorage.setItem(TOKEN_STORAGE_KEY, result.token);
+      } catch {
+        // fallback to in-memory session
+      }
+      setToken(result.token);
+      setUser(result.user);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Unable to sign in";
+      setError(message);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   const logout = useCallback(() => {
     skipNextVerifyTokenRef.current = null;
     try {
@@ -99,8 +126,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const clearError = useCallback(() => setError(null), []);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, token, loading, error, login, logout, clearError }),
-    [user, token, loading, error, login, logout, clearError]
+    () => ({
+      user,
+      token,
+      loading,
+      error,
+      login,
+      loginDemo,
+      logout,
+      clearError,
+    }),
+    [user, token, loading, error, login, loginDemo, logout, clearError]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

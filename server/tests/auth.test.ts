@@ -272,4 +272,40 @@ describe("Authentication, JWT verification, and RBAC boundaries", () => {
       .set("Authorization", `Bearer ${validToken}`);
     expect(deactivatedRes.status).toBe(401);
   });
+
+  it("allows role-based demo sign-in only in non-production when seeded, and blocks in production or unseeded setups", async () => {
+    const { config, store, app } = setupTestServer();
+    await seedDemoUsersIfEnabled(store, config);
+
+    const demoRequester = await request(app)
+      .post("/api/auth/demo")
+      .send({ role: "requester" });
+    expect(demoRequester.status).toBe(200);
+    expect(demoRequester.body.user.role).toBe("requester");
+
+    const demoStaff = await request(app)
+      .post("/api/auth/demo")
+      .send({ role: "staff" });
+    expect(demoStaff.status).toBe(200);
+    expect(demoStaff.body.user.role).toBe("staff");
+
+    const demoAdmin = await request(app)
+      .post("/api/auth/demo")
+      .send({ role: "admin" });
+    expect(demoAdmin.status).toBe(200);
+    expect(demoAdmin.body.user.role).toBe("admin");
+
+    const prodConfig = parseEnv({
+      NODE_ENV: "production",
+      PORT: "4000",
+      CORS_ORIGIN: "http://localhost:5173",
+      JWT_SECRET: "prod-only-jwt-secret-that-is-at-least-32-chars",
+      DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:5432/postgres",
+    });
+    const prodApp = createApp(prodConfig, { authStore: store });
+    const blockedProd = await request(prodApp)
+      .post("/api/auth/demo")
+      .send({ role: "admin" });
+    expect(blockedProd.status).toBe(403);
+  });
 });

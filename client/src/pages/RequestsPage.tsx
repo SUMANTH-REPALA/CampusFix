@@ -25,6 +25,7 @@ import {
 } from "../lib/api";
 import {
   formatCategoryLabel,
+  formatQueueLabel,
   formatRelativeAge,
   formatTimestamp,
   PRIORITY_LABELS,
@@ -389,9 +390,7 @@ export function RequestsPage() {
       setLocationDetail("");
       setDescription("");
       setSelectedContextTags([]);
-      setSubmitMessage(
-        `Ticket ${created.request.ticketCode} persisted (${created.request.state}).`
-      );
+      setSubmitMessage("Request submitted.");
       draftClientRequestIdRef.current = crypto.randomUUID();
       closeDrawer();
       await loadList();
@@ -462,23 +461,17 @@ export function RequestsPage() {
 
   return (
     <div className="space-y-5">
-      {/* Clean Page Header */}
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] px-5 py-4 shadow-[var(--cf-shadow-xs)]">
-        <div>
-          <h1 className="text-xl font-semibold text-[var(--cf-text-primary)]">
-            Maintenance &amp; IT Requests
-          </h1>
-          <p className="mt-0.5 text-xs text-[var(--cf-text-secondary)]">
-            Track submitted issues, reply to clarifications, and inspect AI
-            routing traces.
-          </p>
-        </div>
+      {/* Clean Frosted Header */}
+      <section className="cf-glass flex flex-wrap items-center justify-between gap-3 rounded-[var(--cf-radius-lg)] px-5 py-4">
+        <h1 className="text-xl font-semibold text-[var(--cf-text-primary)]">
+          My Requests
+        </h1>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => void loadList()}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--cf-text-secondary)] hover:bg-[var(--cf-bg-subtle)]"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white/80 px-3 py-1.5 text-xs font-semibold text-[var(--cf-text-secondary)] transition hover:bg-white"
           >
             <RefreshIcon className="h-3.5 w-3.5" />
             <span>Refresh</span>
@@ -489,10 +482,10 @@ export function RequestsPage() {
               setSubmitError(null);
               setDrawerOpen(true);
             }}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[var(--cf-brand-primary-hover)]"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] px-4 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[var(--cf-brand-primary-hover)]"
           >
             <PlusIcon className="h-4 w-4 shrink-0" />
-            <span>Report Issue</span>
+            <span>New Request</span>
           </button>
         </div>
       </section>
@@ -516,11 +509,11 @@ export function RequestsPage() {
 
       {/* Calm Master-Detail Inbox */}
       <section className="grid gap-6 lg:grid-cols-12 lg:items-start">
-        {/* Left Ticket List */}
-        <div className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-4 shadow-[var(--cf-shadow-xs)] sm:p-5 lg:col-span-5">
+        {/* Left Ticket List (No ID numbers or code words shown until clicked) */}
+        <div className="cf-glass rounded-[var(--cf-radius-lg)] p-4 sm:p-5 lg:col-span-5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-[var(--cf-text-primary)]">
-              My Submitted Requests ({requests.length})
+              Requests ({requests.length})
             </h2>
             <span className="text-xs text-[var(--cf-text-muted)] tabular-nums">
               {filteredRequests.length} shown
@@ -537,8 +530,8 @@ export function RequestsPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 aria-label="Search my requests"
-                placeholder="Search ticket code, title, or building..."
-                className="block min-h-[36px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] py-1.5 pl-8 pr-3 text-xs text-[var(--cf-text-primary)] placeholder:text-[var(--cf-text-muted)]"
+                placeholder="Search title or building..."
+                className="block min-h-[36px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white/80 py-1.5 pl-8 pr-3 text-xs text-[var(--cf-text-primary)] placeholder:text-[var(--cf-text-muted)] focus:bg-white focus:outline-none"
               />
             </div>
 
@@ -585,13 +578,13 @@ export function RequestsPage() {
               <EmptyState
                 title={
                   requests.length === 0
-                    ? "No requests submitted yet"
+                    ? "No requests yet"
                     : "No matching requests"
                 }
                 description={
                   requests.length === 0
-                    ? "Click Report Issue to submit a maintenance or IT problem."
-                    : "Clear your search filter or switch tabs to see all submitted tickets."
+                    ? "Submit a new maintenance or IT issue."
+                    : "Clear your search or switch filters."
                 }
                 action={
                   requests.length === 0 ? (
@@ -601,7 +594,7 @@ export function RequestsPage() {
                       className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] px-3.5 py-1.5 text-xs font-semibold text-white"
                     >
                       <PlusIcon className="h-3.5 w-3.5" />
-                      <span>Report Issue</span>
+                      <span>New Request</span>
                     </button>
                   ) : undefined
                 }
@@ -622,30 +615,25 @@ export function RequestsPage() {
                     }}
                     className={`w-full rounded-[var(--cf-radius-md)] border p-3.5 text-left transition ${
                       active
-                        ? "border-[var(--cf-brand-primary)] bg-[var(--cf-bg-nav-active)]"
-                        : "border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] hover:bg-[var(--cf-bg-subtle)]/70"
+                        ? "border-[var(--cf-brand-primary)] bg-[var(--cf-bg-nav-active)] shadow-xs"
+                        : "cf-glass-subtle hover:bg-white/85"
                     }`}
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-semibold text-[var(--cf-text-muted)]">
-                        {item.ticketCode}
-                      </span>
-                      <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <p className="min-w-0 flex-1 text-sm font-medium text-[var(--cf-text-primary)]">
+                        {item.title}
+                      </p>
+                      <div className="flex shrink-0 items-center gap-1.5">
                         <PriorityBadge priority={item.priority} />
                         <RequestStateBadge state={item.state} />
                       </div>
                     </div>
-                    <p className="mt-1.5 text-sm font-medium text-[var(--cf-text-primary)]">
-                      {item.title}
-                    </p>
-                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--cf-text-muted)]">
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--cf-text-muted)]">
                       <span className="inline-flex items-center gap-1 truncate">
                         <BuildingIcon className="h-3.5 w-3.5 shrink-0" />
                         <span className="truncate">
                           {item.building}
-                          {item.locationDetail
-                            ? ` · ${item.locationDetail}`
-                            : ""}
+                          {item.locationDetail ? `, ${item.locationDetail}` : ""}
                         </span>
                       </span>
                       <span className="shrink-0 tabular-nums">
@@ -659,22 +647,22 @@ export function RequestsPage() {
           </ul>
         </div>
 
-        {/* Right Tabbed Ticket Inspector */}
-        <div className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-5 shadow-[var(--cf-shadow-xs)] lg:col-span-7">
+        {/* Right Tabbed Ticket Inspector (Ticket ID & routing revealed on click) */}
+        <div className="cf-glass rounded-[var(--cf-radius-lg)] p-5 lg:col-span-7">
           {!selectedId && !detailLoading && (
             <EmptyState
-              title="Select a ticket to inspect"
-              description="Choose a request from the list to view progress, respond to clarification prompts, or inspect the AI routing trace."
+              title="Select a request"
+              description="Click any item on the left to see details and updates."
             />
           )}
 
           {detail && (
             <div className="space-y-5">
-              {/* Ticket Header */}
+              {/* Clicked Ticket Header (Reference ID revealed here) */}
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--cf-border-default)] pb-4">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs font-semibold text-[var(--cf-text-muted)]">
+                    <span className="rounded bg-white/80 px-2 py-0.5 font-mono text-xs font-semibold text-[var(--cf-text-secondary)]">
                       {detail.request.ticketCode}
                     </span>
                     <button
@@ -682,8 +670,8 @@ export function RequestsPage() {
                       onClick={() =>
                         handleCopyTicketCode(detail.request.ticketCode)
                       }
-                      aria-label="Copy ticket code"
-                      className="inline-flex items-center gap-1 rounded border border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--cf-text-secondary)] hover:bg-[var(--cf-bg-muted)]"
+                      aria-label="Copy reference ID"
+                      className="inline-flex items-center gap-1 rounded border border-[var(--cf-border-default)] bg-white/80 px-1.5 py-0.5 text-[11px] font-medium text-[var(--cf-text-secondary)] hover:bg-white"
                     >
                       {copiedCode ? (
                         <>
@@ -693,28 +681,27 @@ export function RequestsPage() {
                       ) : (
                         <>
                           <CopyIcon className="h-3 w-3" />
-                          <span>Copy ID</span>
+                          <span>Copy</span>
                         </>
                       )}
                     </button>
                     <span className="text-xs text-[var(--cf-text-muted)]">
-                      · {formatTimestamp(detail.request.createdAt)}
+                      {formatTimestamp(detail.request.createdAt)}
                     </span>
                   </div>
                   <h2 className="mt-1.5 text-lg font-semibold text-[var(--cf-text-primary)]">
                     {detail.request.title}
                   </h2>
-                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[var(--cf-text-secondary)]">
+                  <div className="mt-2 flex flex-wrap items-center gap-2.5 text-xs text-[var(--cf-text-secondary)]">
                     <CategoryChip category={detail.request.normalizedCategory} />
                     <span>
                       {detail.request.building}
                       {detail.request.locationDetail
-                        ? ` · ${detail.request.locationDetail}`
+                        ? `, ${detail.request.locationDetail}`
                         : ""}
                     </span>
-                    <span>·</span>
-                    <span className="font-mono">
-                      {detail.request.assignedQueue ?? "unassigned"}
+                    <span className="text-[var(--cf-text-muted)]">
+                      {formatQueueLabel(detail.request.assignedQueue)}
                     </span>
                   </div>
                 </div>
@@ -746,7 +733,7 @@ export function RequestsPage() {
                       : "border-transparent text-[var(--cf-text-muted)] hover:text-[var(--cf-text-primary)]"
                   }`}
                 >
-                  Overview &amp; Actions
+                  Overview
                 </button>
                 <button
                   type="button"
@@ -759,8 +746,8 @@ export function RequestsPage() {
                       : "border-transparent text-[var(--cf-text-muted)] hover:text-[var(--cf-text-primary)]"
                   }`}
                 >
-                  <span>AI Plan &amp; Audit Trace</span>
-                  <span className="rounded-full bg-[var(--cf-bg-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--cf-text-secondary)]">
+                  <span>Activity &amp; Routing</span>
+                  <span className="rounded-full bg-white/80 px-1.5 py-0.5 text-[10px] text-[var(--cf-text-secondary)] tabular-nums">
                     {detail.toolTraces.length}
                   </span>
                 </button>
@@ -768,7 +755,7 @@ export function RequestsPage() {
 
               {detailTab === "overview" ? (
                 <div className="space-y-4">
-                  <dl className="grid gap-3 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)]/60 p-3.5 text-xs sm:grid-cols-3">
+                  <dl className="cf-glass-subtle grid gap-3 rounded-[var(--cf-radius-md)] p-3.5 text-xs sm:grid-cols-3">
                     <div>
                       <dt className="font-medium text-[var(--cf-text-muted)]">
                         Category
@@ -779,22 +766,20 @@ export function RequestsPage() {
                     </div>
                     <div>
                       <dt className="font-medium text-[var(--cf-text-muted)]">
-                        AI Confidence
+                        Assigned Team
                       </dt>
-                      <dd className="mt-0.5 font-semibold text-[var(--cf-text-primary)] tabular-nums">
-                        {detail.request.aiConfidence !== null
-                          ? `${Math.round(detail.request.aiConfidence * 100)}%`
-                          : "N/A"}
+                      <dd className="mt-0.5 font-semibold text-[var(--cf-text-primary)]">
+                        {formatQueueLabel(detail.request.assignedQueue)}
                       </dd>
                     </div>
                     <div>
                       <dt className="font-medium text-[var(--cf-text-muted)]">
-                        Human Review
+                        Review Status
                       </dt>
                       <dd className="mt-0.5 font-semibold text-[var(--cf-text-primary)]">
                         {detail.request.requiresHumanReview
-                          ? "Required"
-                          : "Routine Auto-Route"}
+                          ? "Staff Review"
+                          : "Direct Assignment"}
                       </dd>
                     </div>
                   </dl>
@@ -803,17 +788,9 @@ export function RequestsPage() {
                     <p className="leading-relaxed">
                       {detail.request.description}
                     </p>
-                    {detail.request.aiRationale && (
-                      <p className="rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)]/50 px-3.5 py-2.5 text-xs text-[var(--cf-text-secondary)]">
-                        <strong className="text-[var(--cf-text-primary)]">
-                          Triage note:
-                        </strong>{" "}
-                        {detail.request.aiRationale}
-                      </p>
-                    )}
                     {detail.request.resolutionNotes && (
                       <p className="rounded-[var(--cf-radius-md)] border border-[var(--cf-success-border)] bg-[var(--cf-success-bg)] px-3.5 py-2.5 text-xs text-[var(--cf-success-text)]">
-                        <strong>Staff resolution notes:</strong>{" "}
+                        <strong>Resolution:</strong>{" "}
                         {detail.request.resolutionNotes}
                       </p>
                     )}
@@ -980,31 +957,25 @@ export function RequestsPage() {
             onClick={closeDrawer}
             aria-hidden="true"
           />
-          <div className="relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] shadow-[var(--cf-shadow-md)]">
+          <div className="cf-glass-elevated relative z-10 flex h-full w-full max-w-2xl flex-col rounded-l-[var(--cf-radius-lg)]">
             {/* Drawer Header */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--cf-border-default)] px-5 py-4">
-              <div>
-                <h2 className="text-base font-semibold text-[var(--cf-text-primary)]">
-                  Report Maintenance or IT Issue
-                </h2>
-                <p className="text-xs text-[var(--cf-text-muted)]">
-                  Structured intake routes tickets to the right campus queue
-                  with policy safeguards.
-                </p>
-              </div>
+              <h2 className="text-base font-semibold text-[var(--cf-text-primary)]">
+                New Request
+              </h2>
               <div className="flex items-center gap-2">
                 <div className="relative">
                   <button
                     type="button"
                     onClick={() => setPresetMenuOpen((prev) => !prev)}
                     aria-expanded={presetMenuOpen}
-                    className="inline-flex min-h-[32px] items-center gap-1 rounded-[var(--cf-radius-sm)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--cf-text-secondary)] hover:bg-[var(--cf-bg-muted)]"
+                    className="inline-flex min-h-[32px] items-center gap-1 rounded-[var(--cf-radius-sm)] border border-[var(--cf-border-default)] bg-white/80 px-2.5 py-1 text-xs font-medium text-[var(--cf-text-secondary)] hover:bg-white"
                   >
                     <SparklesIcon className="h-3.5 w-3.5" />
                     <span>Sample presets</span>
                   </button>
                   {presetMenuOpen && (
-                    <div className="absolute right-0 z-20 mt-1.5 w-64 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-1.5 shadow-[var(--cf-shadow-md)]">
+                    <div className="cf-glass-elevated absolute right-0 z-20 mt-1.5 w-64 rounded-[var(--cf-radius-md)] p-1.5">
                       {SYNTHETIC_PRESETS.map((preset) => (
                         <button
                           key={preset.label}
@@ -1022,7 +993,7 @@ export function RequestsPage() {
                   type="button"
                   onClick={closeDrawer}
                   aria-label="Close report drawer"
-                  className="flex h-8 w-8 items-center justify-center rounded-[var(--cf-radius-md)] text-[var(--cf-text-muted)] hover:bg-[var(--cf-bg-subtle)]"
+                  className="flex h-8 w-8 items-center justify-center rounded-[var(--cf-radius-md)] text-[var(--cf-text-muted)] hover:bg-white/70"
                 >
                   <CloseIcon className="h-4 w-4" />
                 </button>
@@ -1146,10 +1117,7 @@ export function RequestsPage() {
                           className="flex items-center justify-between gap-2"
                         >
                           <span className="truncate text-[var(--cf-text-primary)]">
-                            <span className="font-mono font-semibold">
-                              {dup.ticketCode}
-                            </span>{" "}
-                            · {dup.title} ({dup.building})
+                            {dup.title} ({dup.building})
                           </span>
                           <button
                             type="button"

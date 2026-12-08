@@ -54,21 +54,21 @@ export function CommandPalette({
     const list = [
       {
         id: "new-request",
-        label: "Report New Maintenance or IT Issue",
+        label: "Report a New Issue",
         hint: "Action",
         icon: PlusIcon,
         onSelect: () => navigate("/requests?new=1"),
       },
       {
         id: "nav-home",
-        label: "Go to Service Desk Overview",
+        label: "Service Desk",
         hint: "Page",
         icon: OverviewIcon,
         onSelect: () => navigate("/"),
       },
       {
         id: "nav-requests",
-        label: "Go to My Requests",
+        label: "My Requests",
         hint: "Page",
         icon: InboxIcon,
         onSelect: () => navigate("/requests"),
@@ -78,7 +78,7 @@ export function CommandPalette({
     if (user?.role === "staff" || user?.role === "admin") {
       list.push({
         id: "nav-staff",
-        label: "Go to Staff Queue & Triage",
+        label: "Staff Queue",
         hint: "Page",
         icon: QueueIcon,
         onSelect: () => navigate("/staff"),
@@ -88,7 +88,7 @@ export function CommandPalette({
     if (user?.role === "admin") {
       list.push({
         id: "nav-admin",
-        label: "Go to Admin Operations Dashboard",
+        label: "Operations Dashboard",
         hint: "Page",
         icon: ChartBarIcon,
         onSelect: () => navigate("/admin"),
@@ -97,7 +97,7 @@ export function CommandPalette({
 
     list.push({
       id: "safety-guide",
-      label: "View Emergency Escalation Protocol",
+      label: "Emergency Safety Contacts",
       hint: "Safety",
       icon: ArrowRightIcon,
       onSelect: onOpenSafety,
@@ -129,11 +129,9 @@ export function CommandPalette({
     return source.slice(0, 6);
   }, [tickets, q]);
 
-  if (!open) return null;
-
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/45 px-4 pt-16 backdrop-blur-xs sm:pt-24"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/35 px-4 pt-16 backdrop-blur-xs sm:pt-24"
       role="dialog"
       aria-modal="true"
       aria-label="Quick command palette"
@@ -143,7 +141,7 @@ export function CommandPalette({
         onClick={onClose}
         aria-hidden="true"
       />
-      <div className="relative z-10 w-full max-w-xl overflow-hidden rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] shadow-[var(--cf-shadow-md)]">
+      <div className="cf-glass-elevated relative z-10 w-full max-w-xl overflow-hidden rounded-[var(--cf-radius-lg)]">
         <div className="flex items-center gap-2.5 border-b border-[var(--cf-border-default)] px-4 py-3">
           <SearchIcon className="h-4 w-4 shrink-0 text-[var(--cf-text-muted)]" />
           <input
@@ -153,14 +151,14 @@ export function CommandPalette({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search tickets by CF code, building, or jump to a page..."
+            placeholder="Search issues, buildings, or pages..."
             className="min-w-0 flex-1 bg-transparent text-sm text-[var(--cf-text-primary)] placeholder:text-[var(--cf-text-muted)] focus:outline-none"
           />
           <button
             type="button"
             onClick={onClose}
             aria-label="Close quick search"
-            className="flex h-7 w-7 items-center justify-center rounded text-[var(--cf-text-muted)] hover:bg-[var(--cf-bg-subtle)]"
+            className="flex h-7 w-7 items-center justify-center rounded text-[var(--cf-text-muted)] hover:bg-white/70"
           >
             <CloseIcon className="h-4 w-4" />
           </button>
@@ -169,7 +167,7 @@ export function CommandPalette({
         <div className="max-h-96 overflow-y-auto p-2.5 space-y-3">
           {matchingActions.length > 0 && (
             <div>
-              <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--cf-text-muted)]">
+              <p className="px-2 pb-1 text-xs font-medium text-[var(--cf-text-muted)]">
                 Quick Actions
               </p>
               <ul className="space-y-0.5">
@@ -201,12 +199,12 @@ export function CommandPalette({
           )}
 
           <div>
-            <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--cf-text-muted)]">
-              Authorized Tickets {loading ? "(loading...)" : ""}
+            <p className="px-2 pb-1 text-xs font-medium text-[var(--cf-text-muted)]">
+              Requests {loading ? "(loading...)" : ""}
             </p>
             {matchingTickets.length === 0 ? (
               <p className="px-2.5 py-3 text-xs text-[var(--cf-text-muted)]">
-                No matching authorized tickets found.
+                No matching requests found.
               </p>
             ) : (
               <ul className="space-y-1">
@@ -223,19 +221,14 @@ export function CommandPalette({
                           onClose();
                           navigate(targetUrl);
                         }}
-                        className="flex w-full items-center justify-between gap-2 rounded-[var(--cf-radius-md)] px-2.5 py-2 text-left text-xs hover:bg-[var(--cf-bg-subtle)]"
+                        className="flex w-full items-center justify-between gap-2 rounded-[var(--cf-radius-md)] px-2.5 py-2 text-left text-xs hover:bg-white/75"
                       >
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono font-semibold text-[var(--cf-text-muted)]">
-                              {item.ticketCode}
-                            </span>
-                            <span className="truncate font-medium text-[var(--cf-text-primary)]">
-                              {item.title}
-                            </span>
-                          </div>
+                          <p className="truncate font-medium text-[var(--cf-text-primary)]">
+                            {item.title}
+                          </p>
                           <p className="mt-0.5 truncate text-[11px] text-[var(--cf-text-muted)]">
-                            {item.building} ·{" "}
+                            {item.building} &bull;{" "}
                             {formatCategoryLabel(item.normalizedCategory)}
                           </p>
                         </div>

@@ -29,9 +29,9 @@ export function TicketStepper({ state }: TicketStepperProps) {
     {
       label:
         state === "needs_clarification"
-          ? "Clarification"
+          ? "Clarify"
           : state === "needs_human_review"
-            ? "Human Review"
+            ? "Review"
             : "Triaged",
       status: stage2Done
         ? ("done" as const)
@@ -91,12 +91,12 @@ export function TicketStepper({ state }: TicketStepperProps) {
         {steps.map((step, idx) => {
           const ringClass =
             step.status === "done"
-              ? "border-[var(--cf-success-border)] bg-[var(--cf-success-bg)]/60 text-[var(--cf-success-text)]"
+              ? "border-[var(--cf-success-border)] bg-[var(--cf-success-bg)] text-[var(--cf-success-text)]"
               : step.status === "attention"
-                ? "border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)]/70 text-[var(--cf-danger-text)]"
+                ? "border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)] text-[var(--cf-danger-text)]"
                 : step.status === "active"
-                  ? "border-[var(--cf-info-border)] bg-[var(--cf-info-bg)]/80 text-[var(--cf-info-text)]"
-                  : "border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)]/50 text-[var(--cf-text-muted)]";
+                  ? "border-[var(--cf-info-border)] bg-[var(--cf-info-bg)] text-[var(--cf-info-text)]"
+                  : "border-[var(--cf-border-default)] bg-white/55 text-[var(--cf-text-muted)]";
 
           return (
             <li

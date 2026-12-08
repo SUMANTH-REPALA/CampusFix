@@ -8,7 +8,7 @@ export const CATEGORY_LABELS: Record<ServiceCategory, string> = {
   ELECTRICAL: "Electrical Systems",
   PLUMBING: "Plumbing & Water",
   HVAC: "HVAC & Climate",
-  FACILITIES_GENERAL: "Facilities — General",
+  FACILITIES_GENERAL: "General Facilities",
   IT_NETWORK: "IT Network & Wi-Fi",
   IT_HARDWARE: "IT Hardware & AV",
   UNKNOWN: "General Triage",
@@ -25,13 +25,13 @@ export const SERVICE_CATALOG: readonly ServiceCatalogEntry[] = [
   {
     category: "IT_NETWORK",
     label: "IT Network & Wi-Fi",
-    description: "Campus Wi-Fi dropouts, ethernet ports, access points",
+    description: "Wi-Fi dropouts, ethernet ports, access points",
     slaHours: 8,
   },
   {
     category: "ELECTRICAL",
     label: "Electrical Systems",
-    description: "Flickering lights, outlets, switches, breaker panels",
+    description: "Lights, outlets, switches, power panels",
     slaHours: 12,
   },
   {
@@ -43,19 +43,19 @@ export const SERVICE_CATALOG: readonly ServiceCatalogEntry[] = [
   {
     category: "HVAC",
     label: "HVAC & Climate",
-    description: "Air conditioning, vents, heating, airflow noise",
+    description: "Air conditioning, vents, heating, airflow",
     slaHours: 24,
   },
   {
     category: "IT_HARDWARE",
     label: "IT Hardware & AV",
-    description: "Classroom projectors, lab computers, audio systems",
+    description: "Projectors, lab computers, classroom audio",
     slaHours: 24,
   },
   {
     category: "FACILITIES_GENERAL",
-    label: "Facilities — General",
-    description: "Door latches, windows, furniture, room repairs",
+    label: "General Facilities",
+    description: "Doors, locks, windows, furniture, room repairs",
     slaHours: 24,
   },
 ];
@@ -85,8 +85,61 @@ export const PRIORITY_WEIGHT: Record<RequestPriority, number> = {
   LOW: 1,
 };
 
+const ROLE_LABELS: Record<string, string> = {
+  requester: "User",
+  staff: "Technician",
+  admin: "Admin",
+  system: "System",
+};
+
+const QUEUE_LABELS: Record<string, string> = {
+  "facilities-electrical": "Electrical Team",
+  "facilities-plumbing": "Plumbing Team",
+  "facilities-hvac": "HVAC Team",
+  "facilities-general": "General Facilities",
+  "campus-it-network": "IT Network Team",
+  "campus-it-hardware": "IT Hardware Team",
+  "triage-human-review": "Review Desk",
+  "*": "All Teams",
+};
+
+const TOOL_LABELS: Record<string, string> = {
+  classify_request: "Categorize Issue",
+  lookup_service_policy: "Check Service Policy",
+  create_request: "Save Request",
+  assign_or_escalate_request: "Route Request",
+  get_authorized_requests: "Load Requests",
+  update_request_status: "Update Status",
+};
+
 export function formatCategoryLabel(category: string): string {
   return CATEGORY_LABELS[category as ServiceCategory] ?? category;
+}
+
+export function formatRoleLabel(role: string): string {
+  return ROLE_LABELS[role] ?? role;
+}
+
+export function formatQueueLabel(queue: string | null | undefined): string {
+  if (!queue) return "Personal Requests";
+  return QUEUE_LABELS[queue] ?? queue;
+}
+
+export function formatToolLabel(toolName: string): string {
+  return TOOL_LABELS[toolName] ?? toolName;
+}
+
+export function humanizeSystemText(text: string): string {
+  let out = text;
+  for (const [slug, label] of Object.entries(QUEUE_LABELS)) {
+    if (slug !== "*") {
+      out = out.replaceAll(slug, label);
+    }
+  }
+  for (const [code, label] of Object.entries(CATEGORY_LABELS)) {
+    out = out.replaceAll(code, label);
+  }
+  return out;
 }
 
 export function formatStateLabel(state: RequestState): string {
@@ -131,28 +184,28 @@ export function computeSlaStatus(
   nowMs: number = Date.now()
 ): SlaStatusInfo {
   if (state === "resolved" || state === "closed") {
-    return { label: `${slaTargetHours}h SLA · Completed`, tone: "done" };
+    return { label: "Completed", tone: "done" };
   }
   const created = new Date(createdAt).getTime();
   if (Number.isNaN(created)) {
-    return { label: `${slaTargetHours}h SLA`, tone: "ok" };
+    return { label: `${slaTargetHours}h target`, tone: "ok" };
   }
   const elapsedHours = (nowMs - created) / 3_600_000;
   const remainingHours = slaTargetHours - elapsedHours;
   if (remainingHours < 0) {
     return {
-      label: `${slaTargetHours}h SLA · ${Math.ceil(Math.abs(remainingHours))}h overdue`,
+      label: `${Math.ceil(Math.abs(remainingHours))}h overdue`,
       tone: "overdue",
     };
   }
   if (remainingHours <= 2) {
     return {
-      label: `${slaTargetHours}h SLA · ${Math.max(1, Math.round(remainingHours))}h left`,
+      label: `${Math.max(1, Math.round(remainingHours))}h left`,
       tone: "soon",
     };
   }
   return {
-    label: `${slaTargetHours}h SLA · ${Math.round(remainingHours)}h left`,
+    label: `${Math.round(remainingHours)}h left`,
     tone: "ok",
   };
 }
@@ -215,6 +268,8 @@ export function formatSummaryChips(
         typeof raw === "number" ? `${Math.round(raw * 100)}%` : String(raw);
     } else if (k === "slaTargetHours") {
       display = `${String(raw)}h`;
+    } else if (k === "assignedQueue" || k === "queueName") {
+      display = formatQueueLabel(String(raw));
     } else if (
       k === "category" ||
       k === "matchedCategory" ||

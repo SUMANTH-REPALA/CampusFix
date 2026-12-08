@@ -9,7 +9,6 @@ import {
   SERVICE_CATALOG,
 } from "../lib/formatters";
 import {
-  ArrowRightIcon,
   BuildingIcon,
   ChartBarIcon,
   ElectricalIcon,
@@ -77,38 +76,32 @@ export function WorkspaceHomePage({ sectionTitle }: WorkspaceHomePageProps) {
 
   return (
     <div className="space-y-6">
-      {/* Compact Welcome & Quick Action Header */}
-      <section className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-5 shadow-[var(--cf-shadow-xs)] sm:p-6">
+      {/* Compact Frosted Workspace Header */}
+      <section className="cf-glass rounded-[var(--cf-radius-lg)] p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-semibold text-[var(--cf-text-primary)] sm:text-2xl">
-                {sectionTitle}
-              </h1>
-              {user && (
-                <span className="rounded-full border border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)] px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-[var(--cf-brand-primary)]">
-                  {user.role}
-                </span>
-              )}
-            </div>
-            <p className="mt-1 text-sm text-[var(--cf-text-secondary)]">
-              Welcome back, {user?.fullName}. Pick a service category to report
-              an issue or jump directly into tickets awaiting action.
-            </p>
+            <h1 className="text-xl font-semibold text-[var(--cf-text-primary)] sm:text-2xl">
+              {sectionTitle}
+            </h1>
+            {user && (
+              <p className="mt-0.5 text-sm text-[var(--cf-text-secondary)]">
+                Welcome back, {user.fullName}
+              </p>
+            )}
           </div>
 
           <div className="flex flex-wrap gap-2">
             <Link
               to="/requests?new=1"
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--cf-brand-primary-hover)]"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[var(--cf-brand-primary-hover)]"
             >
               <PlusIcon className="h-4 w-4 shrink-0" />
-              <span className="whitespace-nowrap">Report Issue</span>
+              <span className="whitespace-nowrap">New Request</span>
             </Link>
             {isStaffOrAdmin && (
               <Link
                 to="/staff"
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-4 py-2 text-xs font-semibold text-[var(--cf-text-primary)] hover:bg-[var(--cf-bg-subtle)]"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white/80 px-4 py-2 text-xs font-semibold text-[var(--cf-text-primary)] transition hover:bg-white"
               >
                 <QueueIcon className="h-4 w-4 shrink-0" />
                 <span className="whitespace-nowrap">Staff Queue</span>
@@ -117,27 +110,27 @@ export function WorkspaceHomePage({ sectionTitle }: WorkspaceHomePageProps) {
             {user?.role === "admin" && (
               <Link
                 to="/admin"
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-4 py-2 text-xs font-semibold text-[var(--cf-text-primary)] hover:bg-[var(--cf-bg-subtle)]"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white/80 px-4 py-2 text-xs font-semibold text-[var(--cf-text-primary)] transition hover:bg-white"
               >
                 <ChartBarIcon className="h-4 w-4 shrink-0" />
-                <span className="whitespace-nowrap">Admin Metrics</span>
+                <span className="whitespace-nowrap">Operations</span>
               </Link>
             )}
           </div>
         </div>
       </section>
 
-      {/* Action Needed Spotlight (surfaces real pending responses or escalations) */}
+      {/* Needs Your Attention (hidden when empty) */}
       {!loading && needsAttention.length > 0 && (
         <section
-          aria-label="Items needing your response"
-          className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-info-border)] bg-[var(--cf-info-bg)]/60 p-5 shadow-[var(--cf-shadow-xs)]"
+          aria-label="Items needing attention"
+          className="cf-glass rounded-[var(--cf-radius-lg)] border-[var(--cf-info-border)] p-5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <ShieldAlertIcon className="h-4 w-4 text-[var(--cf-brand-primary)]" />
               <h2 className="text-sm font-semibold text-[var(--cf-text-primary)]">
-                Needs Your Attention ({needsAttention.length})
+                Needs Attention ({needsAttention.length})
               </h2>
             </div>
             <Link
@@ -145,7 +138,6 @@ export function WorkspaceHomePage({ sectionTitle }: WorkspaceHomePageProps) {
               className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--cf-brand-primary)] hover:underline whitespace-nowrap"
             >
               <span>View all</span>
-              <ArrowRightIcon className="h-3.5 w-3.5" />
             </Link>
           </div>
 
@@ -158,23 +150,24 @@ export function WorkspaceHomePage({ sectionTitle }: WorkspaceHomePageProps) {
                 <Link
                   key={item.id}
                   to={targetPath}
-                  className="flex flex-col justify-between rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-3.5 text-xs transition hover:border-[var(--cf-brand-primary)]"
+                  className="cf-glass-subtle flex flex-col justify-between rounded-[var(--cf-radius-md)] p-3.5 text-xs transition hover:border-[var(--cf-brand-primary)] hover:bg-white/85"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono font-semibold text-[var(--cf-text-muted)]">
-                      {item.ticketCode}
-                    </span>
-                    <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <p className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--cf-text-primary)]">
+                      {item.title}
+                    </p>
+                    <div className="flex shrink-0 items-center gap-1.5">
                       <PriorityBadge priority={item.priority} />
                       <RequestStateBadge state={item.state} />
                     </div>
                   </div>
-                  <p className="mt-1.5 truncate text-sm font-medium text-[var(--cf-text-primary)]">
-                    {item.title}
-                  </p>
-                  <p className="mt-1 text-[11px] text-[var(--cf-text-muted)]">
-                    {item.building} · {formatRelativeAge(item.createdAt)}
-                  </p>
+                  <div className="mt-2 flex items-center gap-3 text-[11px] text-[var(--cf-text-muted)]">
+                    <span>{item.building}</span>
+                    <span>{formatCategoryLabel(item.normalizedCategory)}</span>
+                    <span className="ml-auto tabular-nums">
+                      {formatRelativeAge(item.createdAt)}
+                    </span>
+                  </div>
                 </Link>
               );
             })}
@@ -182,19 +175,11 @@ export function WorkspaceHomePage({ sectionTitle }: WorkspaceHomePageProps) {
         </section>
       )}
 
-      {/* Service Catalog Launcher */}
-      <section aria-label="Campus service catalog">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-semibold text-[var(--cf-text-primary)]">
-              Service Catalog
-            </h2>
-            <p className="text-xs text-[var(--cf-text-muted)]">
-              Select an area below to open a pre-categorized maintenance or IT
-              request.
-            </p>
-          </div>
-        </div>
+      {/* Service Categories Launcher */}
+      <section aria-label="Service categories">
+        <h2 className="text-base font-semibold text-[var(--cf-text-primary)]">
+          Report an Issue
+        </h2>
 
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {SERVICE_CATALOG.map((svc) => {
@@ -203,7 +188,7 @@ export function WorkspaceHomePage({ sectionTitle }: WorkspaceHomePageProps) {
               <Link
                 key={svc.category}
                 to={`/requests?new=1&category=${svc.category}`}
-                className="group flex flex-col justify-between rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-4 shadow-[var(--cf-shadow-xs)] transition hover:border-[var(--cf-brand-primary)]"
+                className="cf-glass group flex flex-col justify-between rounded-[var(--cf-radius-lg)] p-4 transition hover:border-[var(--cf-brand-primary)] hover:bg-white/88"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
@@ -219,18 +204,14 @@ export function WorkspaceHomePage({ sectionTitle }: WorkspaceHomePageProps) {
                     {svc.description}
                   </p>
                 </div>
-                <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[var(--cf-brand-primary)]">
-                  <span>Start Request</span>
-                  <ArrowRightIcon className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-                </span>
               </Link>
             );
           })}
         </div>
       </section>
 
-      {/* Recent Authorized Requests */}
-      <section className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-5 shadow-[var(--cf-shadow-xs)]">
+      {/* Recent Requests */}
+      <section className="cf-glass rounded-[var(--cf-radius-lg)] p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <InboxIcon className="h-4 w-4 text-[var(--cf-text-muted)]" />
@@ -240,10 +221,9 @@ export function WorkspaceHomePage({ sectionTitle }: WorkspaceHomePageProps) {
           </div>
           <Link
             to={isStaffOrAdmin ? "/staff" : "/requests"}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--cf-brand-primary)] hover:underline whitespace-nowrap"
+            className="text-xs font-semibold text-[var(--cf-brand-primary)] hover:underline whitespace-nowrap"
           >
-            <span>Open full list</span>
-            <ArrowRightIcon className="h-3.5 w-3.5" />
+            View all
           </Link>
         </div>
 
@@ -255,14 +235,14 @@ export function WorkspaceHomePage({ sectionTitle }: WorkspaceHomePageProps) {
           <div className="mt-4">
             <EmptyState
               title="No requests yet"
-              description="Submit your first campus maintenance or IT ticket using the Service Catalog above."
+              description="Choose a category above to submit a maintenance or IT issue."
               action={
                 <Link
                   to="/requests?new=1"
                   className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] px-3.5 py-1.5 text-xs font-semibold text-white"
                 >
                   <PlusIcon className="h-3.5 w-3.5" />
-                  <span>Report Issue</span>
+                  <span>New Request</span>
                 </Link>
               }
             />
@@ -277,23 +257,24 @@ export function WorkspaceHomePage({ sectionTitle }: WorkspaceHomePageProps) {
                 <li key={item.id}>
                   <Link
                     to={target}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs transition hover:bg-[var(--cf-bg-subtle)]/50 px-2 rounded-[var(--cf-radius-md)]"
+                    className="flex flex-col gap-2 rounded-[var(--cf-radius-md)] px-2.5 py-3 text-xs transition hover:bg-white/75 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-semibold text-[var(--cf-text-muted)]">
-                          {item.ticketCode}
+                      <p className="truncate text-sm font-medium text-[var(--cf-text-primary)]">
+                        {item.title}
+                      </p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-3 text-[11px] text-[var(--cf-text-muted)]">
+                        <span>
+                          {item.building}
+                          {item.locationDetail ? `, ${item.locationDetail}` : ""}
                         </span>
-                        <span className="truncate text-sm font-medium text-[var(--cf-text-primary)]">
-                          {item.title}
+                        <span>
+                          {formatCategoryLabel(item.normalizedCategory)}
+                        </span>
+                        <span className="tabular-nums">
+                          {formatRelativeAge(item.createdAt)}
                         </span>
                       </div>
-                      <p className="mt-0.5 text-[11px] text-[var(--cf-text-muted)]">
-                        {item.building}
-                        {item.locationDetail ? ` · ${item.locationDetail}` : ""}{" "}
-                        · {formatCategoryLabel(item.normalizedCategory)} ·{" "}
-                        {formatRelativeAge(item.createdAt)}
-                      </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
                       <PriorityBadge priority={item.priority} />

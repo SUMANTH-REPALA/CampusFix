@@ -1,8 +1,11 @@
 import type { RequestDetailResponse } from "@campusfix/shared";
 import {
+  formatRoleLabel,
   formatStateLabel,
   formatSummaryChips,
   formatTimestamp,
+  formatToolLabel,
+  humanizeSystemText,
 } from "../lib/formatters";
 import {
   AlertTriangleIcon,
@@ -55,7 +58,7 @@ export function AgentTracePanel({
         <div className="flex items-center gap-2">
           <WrenchIcon className="h-4 w-4 shrink-0 text-[var(--cf-brand-primary)]" />
           <h3 className="text-sm font-semibold text-[var(--cf-text-primary)]">
-            Agent Execution Plan &amp; Audit Trace
+            Routing &amp; Activity History
           </h3>
         </div>
         {latestExec && (
@@ -65,7 +68,7 @@ export function AgentTracePanel({
                 ? "border-[var(--cf-warning-border)] bg-[var(--cf-warning-bg)] text-[var(--cf-warning-text)]"
                 : latestExec.executionStatus === "completed"
                   ? "border-[var(--cf-success-border)] bg-[var(--cf-success-bg)] text-[var(--cf-success-text)]"
-                  : "border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] text-[var(--cf-text-secondary)]"
+                  : "border-[var(--cf-border-default)] bg-white/75 text-[var(--cf-text-secondary)]"
             }`}
           >
             {latestExec.usedFallback ? (
@@ -74,9 +77,7 @@ export function AgentTracePanel({
               <CheckCircleIcon className="h-3.5 w-3.5 shrink-0" />
             )}
             <span>
-              {latestExec.usedFallback
-                ? "Deterministic Fallback Used"
-                : `${latestExec.executionStatus} (${latestExec.modelId ?? "policy"})`}
+              {latestExec.usedFallback ? "Standard Rules" : "Completed"}
             </span>
           </span>
         )}
@@ -84,22 +85,10 @@ export function AgentTracePanel({
 
       {latestExec ? (
         <div className="space-y-3">
-          {latestExec.errorSummary && (
-            <div className="flex items-start gap-2 rounded-[var(--cf-radius-md)] border border-[var(--cf-warning-border)] bg-[var(--cf-warning-bg)] px-3 py-2 text-xs text-[var(--cf-warning-text)]">
-              <AlertTriangleIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span>Fallback reason: {latestExec.errorSummary}</span>
-            </div>
-          )}
-
-          <div className="rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)]/50 p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--cf-text-muted)]">
-                Bounded Plan
-              </p>
-              <span className="font-mono text-[11px] text-[var(--cf-text-muted)]">
-                {latestExec.graphName}
-              </span>
-            </div>
+          <div className="cf-glass-subtle rounded-[var(--cf-radius-md)] p-3.5">
+            <p className="text-xs font-medium text-[var(--cf-text-muted)]">
+              Routing Steps
+            </p>
 
             <ol className="mt-3 space-y-2">
               {latestExec.planSteps.map((step, idx) => {
@@ -111,7 +100,7 @@ export function AgentTracePanel({
                 return (
                   <li key={idx} className="flex items-start gap-2.5 text-xs">
                     <span
-                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border font-mono text-[11px] font-semibold ${
+                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold ${
                         stepHeld
                           ? "border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)] text-[var(--cf-danger-text)]"
                           : stepFallback
@@ -127,10 +116,10 @@ export function AgentTracePanel({
                       </p>
                       <p className="mt-0.5 text-[11px] text-[var(--cf-text-muted)]">
                         {stepHeld
-                          ? "Pending authorized staff/admin review"
+                          ? "Waiting for reviewer"
                           : stepFallback
-                            ? "Completed using deterministic policy fallback"
-                            : "Executed and persisted"}
+                            ? "Processed with standard rules"
+                            : "Completed"}
                       </p>
                     </div>
                   </li>
@@ -141,17 +130,17 @@ export function AgentTracePanel({
         </div>
       ) : (
         <p className="text-xs text-[var(--cf-text-muted)]">
-          No workflow execution recorded for this ticket yet.
+          No routing activity recorded yet.
         </p>
       )}
 
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--cf-text-muted)]">
-          Executed Tool Calls ({detail.toolTraces.length})
+        <p className="text-xs font-medium text-[var(--cf-text-muted)]">
+          Checks Run ({detail.toolTraces.length})
         </p>
         {detail.toolTraces.length === 0 ? (
           <p className="mt-1.5 text-xs text-[var(--cf-text-muted)]">
-            No tool executions recorded yet.
+            No checks recorded yet.
           </p>
         ) : (
           <ul className="mt-2 space-y-2.5">
@@ -164,15 +153,15 @@ export function AgentTracePanel({
               return (
                 <li
                   key={trace.id}
-                  className="rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-3 text-xs"
+                  className="cf-glass-subtle rounded-[var(--cf-radius-md)] p-3 text-xs"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono font-semibold text-[var(--cf-text-primary)]">
-                        #{trace.stepIndex + 1} {trace.toolName}
+                      <span className="font-semibold text-[var(--cf-text-primary)]">
+                        {trace.stepIndex + 1}. {formatToolLabel(trace.toolName)}
                       </span>
                       <span
-                        className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
                           trace.status === "fallback"
                             ? "bg-[var(--cf-warning-bg)] text-[var(--cf-warning-text)]"
                             : trace.status === "error"
@@ -180,30 +169,34 @@ export function AgentTracePanel({
                               : "bg-[var(--cf-success-bg)] text-[var(--cf-success-text)]"
                         }`}
                       >
-                        {trace.status}
+                        {trace.status === "fallback"
+                          ? "Standard"
+                          : trace.status === "error"
+                            ? "Error"
+                            : "Done"}
                       </span>
                     </div>
-                    <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[var(--cf-text-muted)] tabular-nums">
+                    <span className="inline-flex items-center gap-1 text-[11px] text-[var(--cf-text-muted)] tabular-nums">
                       <ClockIcon className="h-3 w-3" />
                       {trace.durationMs}ms
                     </span>
                   </div>
 
                   <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
-                    <div className="rounded-[var(--cf-radius-sm)] bg-[var(--cf-bg-subtle)] p-2.5">
-                      <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--cf-text-muted)]">
-                        Input Summary
+                    <div className="rounded-[var(--cf-radius-sm)] bg-white/70 p-2.5">
+                      <p className="text-[11px] font-medium text-[var(--cf-text-muted)]">
+                        Submitted info
                       </p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {inputChips.length === 0 ? (
                           <span className="text-[11px] text-[var(--cf-text-muted)]">
-                            Ticket intake fields validated
+                            Fields verified
                           </span>
                         ) : (
                           inputChips.map((chip) => (
                             <span
                               key={chip.key}
-                              className="inline-flex items-center gap-1 rounded border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] px-1.5 py-0.5 text-[11px] text-[var(--cf-text-secondary)]"
+                              className="inline-flex items-center gap-1 rounded border border-[var(--cf-border-default)] bg-white px-1.5 py-0.5 text-[11px] text-[var(--cf-text-secondary)]"
                             >
                               <span className="text-[var(--cf-text-muted)]">
                                 {chip.key}:
@@ -217,15 +210,15 @@ export function AgentTracePanel({
                       </div>
                     </div>
 
-                    <div className="rounded-[var(--cf-radius-sm)] bg-[var(--cf-bg-subtle)] p-2.5">
-                      <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--cf-text-muted)]">
-                        Observed Result
+                    <div className="rounded-[var(--cf-radius-sm)] bg-white/70 p-2.5">
+                      <p className="text-[11px] font-medium text-[var(--cf-text-muted)]">
+                        Result
                       </p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {observedChips.map((chip) => (
                           <span
                             key={chip.key}
-                            className="inline-flex items-center gap-1 rounded border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] px-1.5 py-0.5 text-[11px] text-[var(--cf-text-secondary)]"
+                            className="inline-flex items-center gap-1 rounded border border-[var(--cf-border-default)] bg-white px-1.5 py-0.5 text-[11px] text-[var(--cf-text-secondary)]"
                           >
                             <span className="text-[var(--cf-text-muted)]">
                               {chip.key}:
@@ -241,11 +234,12 @@ export function AgentTracePanel({
 
                   <details className="mt-2">
                     <summary className="cursor-pointer text-[11px] font-medium text-[var(--cf-text-muted)] hover:text-[var(--cf-text-primary)]">
-                      Inspect raw sanitized JSON
+                      Technical details
                     </summary>
                     <pre className="mt-1.5 overflow-x-auto rounded bg-slate-900 p-2 font-mono text-[11px] text-slate-100">
                       {JSON.stringify(
                         {
+                          step: trace.toolName,
                           input: trace.sanitizedInputSummary,
                           observed: trace.observedResultSummary,
                         },
@@ -262,39 +256,36 @@ export function AgentTracePanel({
       </div>
 
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--cf-text-muted)]">
-          Append-Only State Audit Trail ({detail.auditEvents.length})
+        <p className="text-xs font-medium text-[var(--cf-text-muted)]">
+          Status History ({detail.auditEvents.length})
         </p>
         {detail.auditEvents.length === 0 ? (
           <p className="mt-1.5 text-xs text-[var(--cf-text-muted)]">
-            No audit events recorded.
+            No status history yet.
           </p>
         ) : (
           <ol className="mt-2 space-y-2 border-l-2 border-[var(--cf-border-default)] pl-3.5">
             {detail.auditEvents.map((ev) => (
               <li
                 key={ev.id}
-                className="relative rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] px-3 py-2.5 text-xs"
+                className="cf-glass-subtle relative rounded-[var(--cf-radius-md)] px-3 py-2.5 text-xs"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-medium text-[var(--cf-text-primary)]">
                     {ev.toState === "needs_human_review" && (
                       <ShieldAlertIcon className="h-3.5 w-3.5 text-[var(--cf-danger-solid)]" />
                     )}
-                    <span>
-                      {ev.fromState ? `${formatStateLabel(ev.fromState)} → ` : ""}
-                      {formatStateLabel(ev.toState)}
-                    </span>
+                    <span>{formatStateLabel(ev.toState)}</span>
                   </span>
                   <span className="text-[11px] text-[var(--cf-text-muted)]">
-                    <span className="rounded bg-[var(--cf-bg-subtle)] px-1.5 py-0.5 font-mono uppercase">
-                      {ev.actorRole}
+                    <span className="rounded bg-white/80 px-1.5 py-0.5 font-medium">
+                      {formatRoleLabel(ev.actorRole)}
                     </span>{" "}
-                    · {formatTimestamp(ev.createdAt)}
+                    &bull; {formatTimestamp(ev.createdAt)}
                   </span>
                 </div>
                 <p className="mt-1 text-[var(--cf-text-secondary)]">
-                  {ev.reason}
+                  {humanizeSystemText(ev.reason)}
                 </p>
               </li>
             ))}

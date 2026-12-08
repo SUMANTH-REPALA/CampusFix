@@ -73,6 +73,13 @@ export const LoginRequestSchema = z
   .strict();
 export type LoginRequest = z.infer<typeof LoginRequestSchema>;
 
+export const DemoLoginRequestSchema = z
+  .object({
+    role: UserRoleSchema,
+  })
+  .strict();
+export type DemoLoginRequest = z.infer<typeof DemoLoginRequestSchema>;
+
 export const AuthUserSchema = z.object({
   id: z.string().min(1),
   email: z.string().email(),

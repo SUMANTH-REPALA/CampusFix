@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { AuthUser, LoginRequest } from "@campusfix/shared";
+import type { AuthUser, LoginRequest, UserRole } from "@campusfix/shared";
 
 export interface AuthContextValue {
   user: AuthUser | null;
@@ -7,6 +7,7 @@ export interface AuthContextValue {
   loading: boolean;
   error: string | null;
   login: (credentials: LoginRequest) => Promise<void>;
+  loginDemo: (role: UserRole) => Promise<void>;
   logout: () => void;
   clearError: () => void;
 }

@@ -10,8 +10,11 @@ import { useAuth } from "../context/useAuth";
 import { fetchAdminDashboard, fetchRequests } from "../lib/api";
 import {
   formatCategoryLabel,
+  formatQueueLabel,
+  formatRoleLabel,
   formatStateLabel,
   formatTimestamp,
+  humanizeSystemText,
   PRIORITY_LABELS,
 } from "../lib/formatters";
 import {
@@ -19,11 +22,7 @@ import {
   RequestStateBadge,
   SlaBadge,
 } from "../components/StatusBadge";
-import {
-  ArrowRightIcon,
-  RefreshIcon,
-  SearchIcon,
-} from "../components/Icons";
+import { RefreshIcon, SearchIcon } from "../components/Icons";
 import { CardSkeleton, EmptyState } from "../components/EmptyState";
 
 export function AdminDashboardPage() {
@@ -125,132 +124,121 @@ export function AdminDashboardPage() {
   const completionPct = Math.round((metrics.totals.processed / totalAll) * 100);
   const reopenedCount = metrics.byState.reopened ?? 0;
 
-  return (
-    <div className="space-y-6">
-      {/* KPI Header Card */}
-      <section className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-5 shadow-[var(--cf-shadow-xs)] sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
+    return (
+      <div className="space-y-6">
+        {/* KPI Header Card */}
+        <section className="cf-glass rounded-[var(--cf-radius-lg)] p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <h1 className="text-xl font-semibold text-[var(--cf-text-primary)]">
-              Admin Operations Dashboard
+              Operations Overview
             </h1>
-            <p className="mt-1 text-sm text-[var(--cf-text-secondary)]">
-              Database-derived operational totals, open-work ageing, priority
-              balance, and service-policy thresholds.
-            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setLoading(true);
+                setRefreshTick((t) => t + 1);
+              }}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white/80 px-3 py-1.5 text-xs font-semibold text-[var(--cf-text-primary)] transition hover:bg-white"
+            >
+              <RefreshIcon className="h-3.5 w-3.5" />
+              <span>Refresh</span>
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setLoading(true);
-              setRefreshTick((t) => t + 1);
-            }}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--cf-text-primary)] hover:bg-[var(--cf-bg-subtle)]"
-          >
-            <RefreshIcon className="h-3.5 w-3.5" />
-            <span>Refresh Metrics</span>
-          </button>
-        </div>
 
-        <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <div className="rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)]/70 p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--cf-text-muted)]">
-              Total Requests
-            </p>
-            <p className="mt-1 text-2xl font-bold text-[var(--cf-text-primary)] tabular-nums">
-              {metrics.totals.all}
-            </p>
-            <p className="mt-0.5 text-[11px] text-[var(--cf-text-muted)]">
-              Processed + Pending + Escalated
-            </p>
-          </div>
-          <div className="rounded-[var(--cf-radius-md)] border border-[var(--cf-success-border)] bg-[var(--cf-success-bg)]/60 p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--cf-success-text)]">
-              Processed
-            </p>
-            <p className="mt-1 text-2xl font-bold text-[var(--cf-success-text)] tabular-nums">
-              {metrics.totals.processed}
-            </p>
-            <p className="mt-0.5 text-[11px] text-[var(--cf-success-text)]/80">
-              {completionPct}% completed
-            </p>
-          </div>
-          <div className="rounded-[var(--cf-radius-md)] border border-[var(--cf-info-border)] bg-[var(--cf-info-bg)]/60 p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--cf-info-text)]">
-              Pending
-            </p>
-            <p className="mt-1 text-2xl font-bold text-[var(--cf-info-text)] tabular-nums">
-              {metrics.totals.pending}
-            </p>
-            <p className="mt-0.5 text-[11px] text-[var(--cf-info-text)]/80">
-              Assigned or in progress
-            </p>
-          </div>
-          <div className="rounded-[var(--cf-radius-md)] border border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)]/60 p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--cf-danger-text)]">
-              Escalated
-            </p>
-            <p className="mt-1 text-2xl font-bold text-[var(--cf-danger-text)] tabular-nums">
-              {metrics.totals.escalated}
-            </p>
-            <p className="mt-0.5 text-[11px] text-[var(--cf-danger-text)]/80">
-              Needs human review
-            </p>
-          </div>
-          <div className="rounded-[var(--cf-radius-md)] border border-[var(--cf-warning-border)] bg-[var(--cf-warning-bg)]/70 p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--cf-warning-text)]">
-              Emergency Flagged
-            </p>
-            <p className="mt-1 text-2xl font-bold text-[var(--cf-warning-text)] tabular-nums">
-              {metrics.totals.emergencyFlagged}
-            </p>
-            <p className="mt-0.5 text-[11px] text-[var(--cf-warning-text)]/80">
-              Safety hazard hold
-            </p>
-          </div>
-        </div>
-
-        {/* Operational Health Row: Open-Work Ageing + Reopen / Priority */}
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          <div className="rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-3.5 text-xs">
-            <p className="font-semibold text-[var(--cf-text-primary)]">
-              Open-Work Ageing ({ageingBands.openTotal} open)
-            </p>
-            <div className="mt-2 grid grid-cols-3 gap-2 text-center tabular-nums">
-              <div className="rounded bg-[var(--cf-bg-subtle)] px-2 py-1.5">
-                <p className="font-semibold text-[var(--cf-text-primary)]">
-                  {ageingBands.under4h}
-                </p>
-                <p className="text-[10px] text-[var(--cf-text-muted)]">&lt; 4h</p>
-              </div>
-              <div className="rounded bg-[var(--cf-bg-subtle)] px-2 py-1.5">
-                <p className="font-semibold text-[var(--cf-text-primary)]">
-                  {ageingBands.from4to24h}
-                </p>
-                <p className="text-[10px] text-[var(--cf-text-muted)]">4–24h</p>
-              </div>
-              <div className="rounded bg-[var(--cf-warning-bg)] px-2 py-1.5">
-                <p className="font-semibold text-[var(--cf-warning-text)]">
-                  {ageingBands.over24h}
-                </p>
-                <p className="text-[10px] text-[var(--cf-warning-text)]">
-                  &gt; 24h
-                </p>
-              </div>
+          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="cf-glass-subtle rounded-[var(--cf-radius-md)] p-4">
+              <p className="text-xs font-medium text-[var(--cf-text-muted)]">
+                Total Requests
+              </p>
+              <p className="mt-1 text-2xl font-bold text-[var(--cf-text-primary)] tabular-nums">
+                {metrics.totals.all}
+              </p>
+            </div>
+            <div className="rounded-[var(--cf-radius-md)] border border-[var(--cf-success-border)] bg-[var(--cf-success-bg)] p-4">
+              <p className="text-xs font-medium text-[var(--cf-success-text)]">
+                Completed
+              </p>
+              <p className="mt-1 text-2xl font-bold text-[var(--cf-success-text)] tabular-nums">
+                {metrics.totals.processed}
+              </p>
+              <p className="mt-0.5 text-[11px] text-[var(--cf-success-text)]/80">
+                {completionPct}% of total
+              </p>
+            </div>
+            <div className="rounded-[var(--cf-radius-md)] border border-[var(--cf-info-border)] bg-[var(--cf-info-bg)] p-4">
+              <p className="text-xs font-medium text-[var(--cf-info-text)]">
+                In Progress
+              </p>
+              <p className="mt-1 text-2xl font-bold text-[var(--cf-info-text)] tabular-nums">
+                {metrics.totals.pending}
+              </p>
+              <p className="mt-0.5 text-[11px] text-[var(--cf-info-text)]/80">
+                Active work
+              </p>
+            </div>
+            <div className="rounded-[var(--cf-radius-md)] border border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)] p-4">
+              <p className="text-xs font-medium text-[var(--cf-danger-text)]">
+                Needs Review
+              </p>
+              <p className="mt-1 text-2xl font-bold text-[var(--cf-danger-text)] tabular-nums">
+                {metrics.totals.escalated}
+              </p>
+              <p className="mt-0.5 text-[11px] text-[var(--cf-danger-text)]/80">
+                Awaiting approval
+              </p>
+            </div>
+            <div className="rounded-[var(--cf-radius-md)] border border-[var(--cf-warning-border)] bg-[var(--cf-warning-bg)] p-4">
+              <p className="text-xs font-medium text-[var(--cf-warning-text)]">
+                Safety Flagged
+              </p>
+              <p className="mt-1 text-2xl font-bold text-[var(--cf-warning-text)] tabular-nums">
+                {metrics.totals.emergencyFlagged}
+              </p>
+              <p className="mt-0.5 text-[11px] text-[var(--cf-warning-text)]/80">
+                Priority hold
+              </p>
             </div>
           </div>
 
-          <div className="rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-3.5 text-xs">
-            <p className="font-semibold text-[var(--cf-text-primary)]">
-              Priority Distribution
-            </p>
-            <div className="mt-2 grid grid-cols-4 gap-1.5 text-center tabular-nums">
-              {(["CRITICAL", "HIGH", "MEDIUM", "LOW"] as RequestPriority[]).map(
-                (p) => (
-                  <div
-                    key={p}
-                    className="rounded bg-[var(--cf-bg-subtle)] px-1.5 py-1.5"
-                  >
+          {/* Operational Health Row */}
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="cf-glass-subtle rounded-[var(--cf-radius-md)] p-3.5 text-xs">
+              <p className="font-semibold text-[var(--cf-text-primary)]">
+                Open Ageing ({ageingBands.openTotal})
+              </p>
+              <div className="mt-2 grid grid-cols-3 gap-2 text-center tabular-nums">
+                <div className="rounded bg-white/75 px-2 py-1.5">
+                  <p className="font-semibold text-[var(--cf-text-primary)]">
+                    {ageingBands.under4h}
+                  </p>
+                  <p className="text-[10px] text-[var(--cf-text-muted)]">&lt; 4h</p>
+                </div>
+                <div className="rounded bg-white/75 px-2 py-1.5">
+                  <p className="font-semibold text-[var(--cf-text-primary)]">
+                    {ageingBands.from4to24h}
+                  </p>
+                  <p className="text-[10px] text-[var(--cf-text-muted)]">4–24h</p>
+                </div>
+                <div className="rounded bg-[var(--cf-warning-bg)] px-2 py-1.5">
+                  <p className="font-semibold text-[var(--cf-warning-text)]">
+                    {ageingBands.over24h}
+                  </p>
+                  <p className="text-[10px] text-[var(--cf-warning-text)]">
+                    &gt; 24h
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="cf-glass-subtle rounded-[var(--cf-radius-md)] p-3.5 text-xs">
+              <p className="font-semibold text-[var(--cf-text-primary)]">
+                Priority Mix
+              </p>
+              <div className="mt-2 grid grid-cols-4 gap-1.5 text-center tabular-nums">
+                {(
+                  ["CRITICAL", "HIGH", "MEDIUM", "LOW"] as RequestPriority[]
+                ).map((p) => (
+                  <div key={p} className="rounded bg-white/75 px-1.5 py-1.5">
                     <p className="font-semibold text-[var(--cf-text-primary)]">
                       {metrics.byPriority[p] ?? 0}
                     </p>
@@ -258,312 +246,302 @@ export function AdminDashboardPage() {
                       {PRIORITY_LABELS[p]}
                     </p>
                   </div>
-                )
-              )}
-            </div>
-          </div>
-
-          <div className="rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-3.5 text-xs">
-            <p className="font-semibold text-[var(--cf-text-primary)]">
-              Closure Quality
-            </p>
-            <div className="mt-2 grid grid-cols-2 gap-2 text-center tabular-nums">
-              <div className="rounded bg-[var(--cf-success-bg)]/60 px-2 py-1.5">
-                <p className="font-semibold text-[var(--cf-success-text)]">
-                  {completionPct}%
-                </p>
-                <p className="text-[10px] text-[var(--cf-success-text)]">
-                  Resolved/Closed
-                </p>
-              </div>
-              <div className="rounded bg-[var(--cf-bg-subtle)] px-2 py-1.5">
-                <p className="font-semibold text-[var(--cf-text-primary)]">
-                  {reopenedCount}
-                </p>
-                <p className="text-[10px] text-[var(--cf-text-muted)]">
-                  Reopened
-                </p>
+                ))}
               </div>
             </div>
-          </div>
-        </div>
-      </section>
 
-      {/* Escalated Requests + Proportional Breakdown */}
-      <section className="grid gap-6 lg:grid-cols-12">
-        <div className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-5 shadow-[var(--cf-shadow-xs)] lg:col-span-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="cf-glass-subtle rounded-[var(--cf-radius-md)] p-3.5 text-xs">
+              <p className="font-semibold text-[var(--cf-text-primary)]">
+                Resolution Rate
+              </p>
+              <div className="mt-2 grid grid-cols-2 gap-2 text-center tabular-nums">
+                <div className="rounded bg-[var(--cf-success-bg)] px-2 py-1.5">
+                  <p className="font-semibold text-[var(--cf-success-text)]">
+                    {completionPct}%
+                  </p>
+                  <p className="text-[10px] text-[var(--cf-success-text)]">
+                    Closed
+                  </p>
+                </div>
+                <div className="rounded bg-white/75 px-2 py-1.5">
+                  <p className="font-semibold text-[var(--cf-text-primary)]">
+                    {reopenedCount}
+                  </p>
+                  <p className="text-[10px] text-[var(--cf-text-muted)]">
+                    Reopened
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Escalated Requests + Proportional Breakdown */}
+        <section className="grid gap-6 lg:grid-cols-12">
+          <div className="cf-glass rounded-[var(--cf-radius-lg)] p-5 lg:col-span-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-[var(--cf-text-primary)]">
+                Awaiting Review ({escalated.length})
+              </h2>
+              <Link
+                to="/staff"
+                className="text-xs font-semibold text-[var(--cf-brand-primary)] hover:underline whitespace-nowrap"
+              >
+                Open Staff Queue
+              </Link>
+            </div>
+
+            {escalated.length === 0 ? (
+              <div className="mt-4">
+                <EmptyState
+                  title="Nothing awaiting review"
+                  description="All escalations have been handled."
+                />
+              </div>
+            ) : (
+              <ul className="mt-4 max-h-[380px] space-y-2.5 overflow-y-auto pr-1">
+                {escalated.map((item) => (
+                  <li key={item.id}>
+                    <Link
+                      to={`/staff?ticket=${item.id}`}
+                      className="block rounded-[var(--cf-radius-md)] border border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)]/70 p-3 text-xs transition hover:bg-white/90"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <p className="min-w-0 flex-1 text-sm font-medium text-[var(--cf-text-primary)]">
+                          {item.title}
+                        </p>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <PriorityBadge priority={item.priority} />
+                          <RequestStateBadge state={item.state} />
+                        </div>
+                      </div>
+                      <div className="mt-1.5 flex items-center gap-3 text-[var(--cf-text-muted)]">
+                        <span>{item.building}</span>
+                        <span>
+                          {formatQueueLabel(
+                            item.assignedQueue ?? "triage-human-review"
+                          )}
+                        </span>
+                      </div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="cf-glass rounded-[var(--cf-radius-lg)] p-5 lg:col-span-6">
             <h2 className="text-base font-semibold text-[var(--cf-text-primary)]">
-              Escalated Requests ({escalated.length})
+              Distribution ({metrics.totals.all})
             </h2>
-            <Link
-              to="/staff"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--cf-brand-primary)] hover:underline whitespace-nowrap"
-            >
-              <span>Open Staff Review Queue</span>
-              <ArrowRightIcon className="h-3.5 w-3.5 shrink-0" />
-            </Link>
+
+            <div className="mt-4 grid gap-5 sm:grid-cols-2 text-xs">
+              <div>
+                <h3 className="text-xs font-semibold text-[var(--cf-text-muted)]">
+                  By Status
+                </h3>
+                <ul className="mt-2.5 space-y-2.5">
+                  {Object.entries(metrics.byState).map(([state, count]) => {
+                    const pct = Math.round((count / totalAll) * 100);
+                    return (
+                      <li key={state}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-medium text-[var(--cf-text-primary)]">
+                            {formatStateLabel(state as RequestState)}
+                          </span>
+                          <span className="font-semibold text-[var(--cf-text-secondary)] tabular-nums">
+                            {count} ({pct}%)
+                          </span>
+                        </div>
+                        <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-white/70">
+                          <div
+                            className={`h-full rounded-full ${
+                              state === "needs_human_review"
+                                ? "bg-[var(--cf-danger-solid)]"
+                                : state === "resolved" || state === "closed"
+                                  ? "bg-[var(--cf-brand-accent)]"
+                                  : "bg-[var(--cf-brand-primary)]"
+                            }`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+
+              <div>
+                <h3 className="text-xs font-semibold text-[var(--cf-text-muted)]">
+                  By Category
+                </h3>
+                <ul className="mt-2.5 space-y-2.5">
+                  {Object.entries(metrics.byCategory).map(([cat, count]) => {
+                    const pct = Math.round((count / totalAll) * 100);
+                    return (
+                      <li key={cat}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate font-medium text-[var(--cf-text-primary)]">
+                            {formatCategoryLabel(cat)}
+                          </span>
+                          <span className="shrink-0 font-semibold text-[var(--cf-text-secondary)] tabular-nums">
+                            {count} ({pct}%)
+                          </span>
+                        </div>
+                        <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-white/70">
+                          <div
+                            className="h-full rounded-full bg-slate-600"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Service Policies */}
+        <section className="cf-glass rounded-[var(--cf-radius-lg)] p-5">
+          <h2 className="text-base font-semibold text-[var(--cf-text-primary)]">
+            Service Policies ({metrics.policies.length})
+          </h2>
+
+          {/* Mobile Cards */}
+          <div className="mt-4 grid gap-2.5 md:hidden">
+            {metrics.policies.map((pol) => (
+              <div
+                key={pol.id}
+                className="cf-glass-subtle rounded-[var(--cf-radius-md)] p-3 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[var(--cf-text-primary)]">
+                    {formatCategoryLabel(pol.category)}
+                  </span>
+                  <SlaBadge hours={pol.slaTargetHours} />
+                </div>
+                <p className="mt-1 text-[11px] text-[var(--cf-text-muted)]">
+                  {formatQueueLabel(pol.queueName)}
+                </p>
+                <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-[var(--cf-text-secondary)]">
+                  <span>
+                    Review floor:{" "}
+                    <strong>{Math.round(pol.minConfidence * 100)}%</strong>
+                  </span>
+                  <span>
+                    Auto-assign:{" "}
+                    <strong>{pol.allowAutoRoute ? "Yes" : "Manual"}</strong>
+                  </span>
+                </div>
+              </div>
+            ))}
           </div>
 
-          {escalated.length === 0 ? (
+          {/* Desktop Table */}
+          <div className="mt-3 hidden overflow-x-auto md:block">
+            <table className="min-w-full divide-y divide-[var(--cf-border-default)] text-left text-xs">
+              <thead>
+                <tr className="text-[var(--cf-text-muted)]">
+                  <th className="py-2.5 pr-4 font-semibold">Category</th>
+                  <th className="py-2.5 pr-4 font-semibold">Assigned Team</th>
+                  <th className="py-2.5 pr-4 font-semibold">Review Floor</th>
+                  <th className="py-2.5 pr-4 font-semibold">Auto-Assign</th>
+                  <th className="py-2.5 pr-4 font-semibold">Target</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--cf-border-default)]/70 text-[var(--cf-text-primary)]">
+                {metrics.policies.map((pol) => (
+                  <tr key={pol.id}>
+                    <td className="py-2.5 pr-4 font-medium">
+                      {formatCategoryLabel(pol.category)}
+                    </td>
+                    <td className="py-2.5 pr-4 text-[var(--cf-text-secondary)]">
+                      {formatQueueLabel(pol.queueName)}
+                    </td>
+                    <td className="py-2.5 pr-4 tabular-nums">
+                      {Math.round(pol.minConfidence * 100)}%
+                    </td>
+                    <td className="py-2.5 pr-4">
+                      <span
+                        className={`inline-flex rounded px-2 py-0.5 text-[11px] font-medium ${
+                          pol.allowAutoRoute
+                            ? "bg-[var(--cf-success-bg)] text-[var(--cf-success-text)]"
+                            : "bg-white/75 text-[var(--cf-text-secondary)]"
+                        }`}
+                      >
+                        {pol.allowAutoRoute ? "Yes" : "Manual"}
+                      </span>
+                    </td>
+                    <td className="py-2.5 pr-4">
+                      <SlaBadge hours={pol.slaTargetHours} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* Recent Activity Log */}
+        <section className="cf-glass rounded-[var(--cf-radius-lg)] p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base font-semibold text-[var(--cf-text-primary)]">
+              Activity Log ({filteredAuditEvents.length})
+            </h2>
+            <div className="relative w-full sm:w-64">
+              <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--cf-text-muted)]" />
+              <input
+                id="admin-audit-search"
+                name="adminAuditSearch"
+                type="search"
+                value={auditFilter}
+                onChange={(e) => setAuditFilter(e.target.value)}
+                aria-label="Filter activity log"
+                placeholder="Filter by role, status, or reason..."
+                className="block min-h-[34px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white/80 py-1.5 pl-8 pr-3 text-xs text-[var(--cf-text-primary)] placeholder:text-[var(--cf-text-muted)] focus:bg-white focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {filteredAuditEvents.length === 0 ? (
             <div className="mt-4">
               <EmptyState
-                title="No pending escalations"
-                description="All human-review tickets have been triaged."
+                title="No matching activity"
+                description="Clear the filter to see recent status changes."
               />
             </div>
           ) : (
-            <ul className="mt-4 max-h-[380px] space-y-2.5 overflow-y-auto pr-1">
-              {escalated.map((item) => (
-                <li key={item.id}>
+            <ul className="mt-4 max-h-[380px] space-y-2 overflow-y-auto pr-1 text-xs">
+              {filteredAuditEvents.map((ev) => (
+                <li key={ev.id}>
                   <Link
-                    to={`/staff?ticket=${item.id}`}
-                    className="block rounded-[var(--cf-radius-md)] border border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)]/40 p-3 text-xs transition hover:bg-[var(--cf-danger-bg)]"
+                    to={`/staff?ticket=${ev.requestId}`}
+                    className="cf-glass-subtle block rounded-[var(--cf-radius-md)] px-3.5 py-2.5 transition hover:border-[var(--cf-brand-primary)] hover:bg-white/85"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono font-semibold text-[var(--cf-text-secondary)]">
-                        {item.ticketCode}
+                      <span className="font-semibold text-[var(--cf-text-primary)]">
+                        {formatStateLabel(ev.toState)}
                       </span>
-                      <div className="flex items-center gap-1.5">
-                        <PriorityBadge priority={item.priority} />
-                        <RequestStateBadge state={item.state} />
+                      <div className="flex items-center gap-2 text-[var(--cf-text-muted)]">
+                        <span className="rounded bg-white/80 px-1.5 py-0.5 font-medium">
+                          {formatRoleLabel(ev.actorRole)}
+                        </span>
+                        <span className="tabular-nums">
+                          {formatTimestamp(ev.createdAt)}
+                        </span>
                       </div>
                     </div>
-                    <p className="mt-1.5 text-sm font-medium text-[var(--cf-text-primary)]">
-                      {item.title}
-                    </p>
-                    <p className="mt-0.5 text-[var(--cf-text-muted)]">
-                      {item.building} · Queue:{" "}
-                      <span className="font-mono">
-                        {item.assignedQueue ?? "triage-human-review"}
-                      </span>
+                    <p className="mt-1 text-[var(--cf-text-secondary)]">
+                      {humanizeSystemText(ev.reason)}
                     </p>
                   </Link>
                 </li>
               ))}
             </ul>
           )}
-        </div>
-
-        <div className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-5 shadow-[var(--cf-shadow-xs)] lg:col-span-6">
-          <h2 className="text-base font-semibold text-[var(--cf-text-primary)]">
-            Breakdown by State &amp; Category
-          </h2>
-          <p className="mt-0.5 text-xs text-[var(--cf-text-muted)]">
-            Proportional distribution across all {metrics.totals.all} stored
-            requests.
-          </p>
-
-          <div className="mt-4 grid gap-5 sm:grid-cols-2 text-xs">
-            <div>
-              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--cf-text-muted)]">
-                By Workflow State
-              </h3>
-              <ul className="mt-2.5 space-y-2.5">
-                {Object.entries(metrics.byState).map(([state, count]) => {
-                  const pct = Math.round((count / totalAll) * 100);
-                  return (
-                    <li key={state}>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium text-[var(--cf-text-primary)]">
-                          {formatStateLabel(state as RequestState)}
-                        </span>
-                        <span className="font-mono font-semibold text-[var(--cf-text-secondary)] tabular-nums">
-                          {count} ({pct}%)
-                        </span>
-                      </div>
-                      <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-[var(--cf-bg-subtle)]">
-                        <div
-                          className={`h-full rounded-full ${
-                            state === "needs_human_review"
-                              ? "bg-[var(--cf-danger-solid)]"
-                              : state === "resolved" || state === "closed"
-                                ? "bg-[var(--cf-brand-accent)]"
-                                : "bg-[var(--cf-brand-primary)]"
-                          }`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-
-            <div>
-              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--cf-text-muted)]">
-                By Service Category
-              </h3>
-              <ul className="mt-2.5 space-y-2.5">
-                {Object.entries(metrics.byCategory).map(([cat, count]) => {
-                  const pct = Math.round((count / totalAll) * 100);
-                  return (
-                    <li key={cat}>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate font-medium text-[var(--cf-text-primary)]">
-                          {formatCategoryLabel(cat)}
-                        </span>
-                        <span className="shrink-0 font-mono font-semibold text-[var(--cf-text-secondary)] tabular-nums">
-                          {count} ({pct}%)
-                        </span>
-                      </div>
-                      <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-[var(--cf-bg-subtle)]">
-                        <div
-                          className="h-full rounded-full bg-slate-600"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Configured Service Policies — Responsive Table (Desktop) + Card Grid (Mobile) */}
-      <section className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-5 shadow-[var(--cf-shadow-xs)]">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold text-[var(--cf-text-primary)]">
-            Configured Service Policies ({metrics.policies.length})
-          </h2>
-          <span className="text-xs text-[var(--cf-text-muted)]">
-            Deterministic routing thresholds &amp; SLA targets
-          </span>
-        </div>
-
-        {/* Mobile Cards */}
-        <div className="mt-4 grid gap-2.5 md:hidden">
-          {metrics.policies.map((pol) => (
-            <div
-              key={pol.id}
-              className="rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)]/60 p-3 text-xs"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-[var(--cf-text-primary)]">
-                  {formatCategoryLabel(pol.category)}
-                </span>
-                <SlaBadge hours={pol.slaTargetHours} />
-              </div>
-              <p className="mt-1 font-mono text-[11px] text-[var(--cf-text-muted)]">
-                {pol.queueName}
-              </p>
-              <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-[var(--cf-text-secondary)]">
-                <span>
-                  Min confidence:{" "}
-                  <strong>{Math.round(pol.minConfidence * 100)}%</strong>
-                </span>
-                <span>
-                  Auto-route:{" "}
-                  <strong>{pol.allowAutoRoute ? "Enabled" : "Disabled"}</strong>
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Desktop Table */}
-        <div className="mt-3 hidden overflow-x-auto md:block">
-          <table className="min-w-full divide-y divide-[var(--cf-border-default)] text-left text-xs">
-            <thead>
-              <tr className="text-[var(--cf-text-muted)]">
-                <th className="py-2.5 pr-4 font-semibold">Category</th>
-                <th className="py-2.5 pr-4 font-semibold">Assigned Queue</th>
-                <th className="py-2.5 pr-4 font-semibold">Min Confidence</th>
-                <th className="py-2.5 pr-4 font-semibold">Auto-Route</th>
-                <th className="py-2.5 pr-4 font-semibold">SLA Target</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--cf-border-default)]/70 text-[var(--cf-text-primary)]">
-              {metrics.policies.map((pol) => (
-                <tr key={pol.id}>
-                  <td className="py-2.5 pr-4 font-medium">
-                    {formatCategoryLabel(pol.category)}
-                  </td>
-                  <td className="py-2.5 pr-4 font-mono text-[var(--cf-text-secondary)]">
-                    {pol.queueName}
-                  </td>
-                  <td className="py-2.5 pr-4 tabular-nums">
-                    {Math.round(pol.minConfidence * 100)}%
-                  </td>
-                  <td className="py-2.5 pr-4">
-                    <span
-                      className={`inline-flex rounded px-2 py-0.5 text-[11px] font-medium ${
-                        pol.allowAutoRoute
-                          ? "bg-[var(--cf-success-bg)] text-[var(--cf-success-text)]"
-                          : "bg-[var(--cf-bg-subtle)] text-[var(--cf-text-secondary)]"
-                      }`}
-                    >
-                      {pol.allowAutoRoute ? "Enabled" : "Disabled"}
-                    </span>
-                  </td>
-                  <td className="py-2.5 pr-4">
-                    <SlaBadge hours={pol.slaTargetHours} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {/* Append-Only Audit Feed */}
-      <section className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-5 shadow-[var(--cf-shadow-xs)]">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-semibold text-[var(--cf-text-primary)]">
-            Recent Append-Only Audit Events ({filteredAuditEvents.length})
-          </h2>
-          <div className="relative w-full sm:w-64">
-            <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--cf-text-muted)]" />
-            <input
-              id="admin-audit-search"
-              name="adminAuditSearch"
-              type="search"
-              value={auditFilter}
-              onChange={(e) => setAuditFilter(e.target.value)}
-              aria-label="Filter audit events"
-              placeholder="Filter by ticket, role, reason..."
-              className="block min-h-[34px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] py-1.5 pl-8 pr-3 text-xs text-[var(--cf-text-primary)] placeholder:text-[var(--cf-text-muted)]"
-            />
-          </div>
-        </div>
-
-        {filteredAuditEvents.length === 0 ? (
-          <div className="mt-4">
-            <EmptyState
-              title="No matching audit events"
-              description="Try clearing the search filter to inspect recent transitions."
-            />
-          </div>
-        ) : (
-          <ul className="mt-4 max-h-[380px] space-y-2 overflow-y-auto pr-1 text-xs">
-            {filteredAuditEvents.map((ev) => (
-              <li
-                key={ev.id}
-                className="rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)]/60 px-3.5 py-2.5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono font-semibold text-[var(--cf-text-primary)]">
-                    {ev.ticketCode ?? ev.requestId} ·{" "}
-                    {ev.fromState ? `${ev.fromState} → ` : "init → "}
-                    {ev.toState}
-                  </span>
-                  <span className="text-[var(--cf-text-muted)]">
-                    <span className="rounded bg-[var(--cf-bg-surface)] px-1.5 py-0.5 font-mono uppercase">
-                      {ev.actorRole}
-                    </span>{" "}
-                    · {formatTimestamp(ev.createdAt)}
-                  </span>
-                </div>
-                <p className="mt-1 text-[var(--cf-text-secondary)]">
-                  {ev.reason}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </div>
-  );
+        </section>
+      </div>
+    );
 }

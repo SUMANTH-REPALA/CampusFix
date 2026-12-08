@@ -27,7 +27,7 @@ import {
 import {
   computeSlaStatus,
   formatCategoryLabel,
-  formatRelativeAge,
+  formatQueueLabel,
   formatStateLabel,
   formatTimestamp,
   PRIORITY_LABELS,
@@ -266,9 +266,7 @@ export function StaffQueuePage() {
         setNextState("resolved");
       }
       setDecisionReason("");
-      setMutationSuccess(
-        `Human review saved: ${updated.request.ticketCode} -> ${updated.request.state}`
-      );
+      setMutationSuccess("Review decision saved.");
       await loadQueue();
     } catch (err) {
       setMutationError(
@@ -305,9 +303,7 @@ export function StaffQueuePage() {
       }
       setStatusReason("");
       setResolutionNotes("");
-      setMutationSuccess(
-        `Ticket ${updated.request.ticketCode} updated to ${updated.request.state}`
-      );
+      setMutationSuccess("Status updated.");
       await loadQueue();
     } catch (err) {
       setMutationError(
@@ -342,36 +338,31 @@ export function StaffQueuePage() {
   return (
     <div className="space-y-5">
       {/* Queue Controls */}
-      <section className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-5 shadow-[var(--cf-shadow-xs)]">
+      <section className="cf-glass rounded-[var(--cf-radius-lg)] p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-xl font-semibold text-[var(--cf-text-primary)]">
-              Staff Queue &amp; Human Review Console
+              Staff Queue
             </h1>
-            <p className="mt-0.5 text-xs text-[var(--cf-text-secondary)]">
-              Authorized scope:{" "}
-              <span className="font-mono font-semibold text-[var(--cf-brand-primary)]">
-                {user?.queueScope === "*"
-                  ? "All queues (admin)"
-                  : (user?.queueScope ?? "none")}
-              </span>
+            <p className="mt-0.5 text-xs text-[var(--cf-text-muted)]">
+              {formatQueueLabel(user?.queueScope)}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setSortByPriority((prev) => !prev)}
-              className="min-h-[34px] rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-subtle)] px-3 py-1.5 text-xs font-medium text-[var(--cf-text-primary)] hover:bg-[var(--cf-bg-muted)]"
+              className="min-h-[34px] rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white/80 px-3 py-1.5 text-xs font-medium text-[var(--cf-text-primary)] transition hover:bg-white"
             >
-              Sort: {sortByPriority ? "Priority (High–Low)" : "Server Order"}
+              Sort: {sortByPriority ? "Priority" : "Newest"}
             </button>
             <button
               type="button"
               onClick={() => void loadQueue()}
-              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--cf-text-primary)] hover:bg-[var(--cf-bg-subtle)]"
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white/80 px-3 py-1.5 text-xs font-semibold text-[var(--cf-text-primary)] transition hover:bg-white"
             >
               <RefreshIcon className="h-3.5 w-3.5" />
-              <span>Refresh Queue</span>
+              <span>Refresh</span>
             </button>
           </div>
         </div>
@@ -386,7 +377,7 @@ export function StaffQueuePage() {
                 className={`min-h-[32px] rounded-[var(--cf-radius-md)] px-3 py-1.5 text-xs font-medium transition ${
                   filterState === opt.value
                     ? "bg-[var(--cf-brand-primary)] text-white"
-                    : "border border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)] text-[var(--cf-text-secondary)] hover:bg-[var(--cf-bg-muted)]"
+                    : "border border-[var(--cf-border-default)] bg-white/70 text-[var(--cf-text-secondary)] hover:bg-white"
                 }`}
               >
                 {opt.label}
@@ -403,7 +394,7 @@ export function StaffQueuePage() {
               onChange={(e) =>
                 setCategoryFilter(e.target.value as ServiceCategory | "ALL")
               }
-              className="min-h-[34px] rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-2.5 py-1 text-xs text-[var(--cf-text-primary)]"
+              className="min-h-[34px] rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white/80 px-2.5 py-1 text-xs text-[var(--cf-text-primary)]"
             >
               <option value="ALL">All categories</option>
               {SERVICE_CATEGORIES.map((cat) => (
@@ -421,9 +412,9 @@ export function StaffQueuePage() {
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                aria-label="Search queue tickets"
-                placeholder="Search ticket, building, requester..."
-                className="block min-h-[34px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] py-1.5 pl-8 pr-3 text-xs text-[var(--cf-text-primary)] placeholder:text-[var(--cf-text-muted)]"
+                aria-label="Search queue requests"
+                placeholder="Search issue, building, requester..."
+                className="block min-h-[34px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white/80 py-1.5 pl-8 pr-3 text-xs text-[var(--cf-text-primary)] placeholder:text-[var(--cf-text-muted)] focus:bg-white focus:outline-none"
               />
             </div>
           </div>
@@ -432,10 +423,10 @@ export function StaffQueuePage() {
 
       {/* Split Master-Detail Console */}
       <section className="grid gap-6 lg:grid-cols-12 lg:items-start">
-        <div className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-4 shadow-[var(--cf-shadow-xs)] sm:p-5 lg:col-span-5">
+        <div className="cf-glass rounded-[var(--cf-radius-lg)] p-4 sm:p-5 lg:col-span-5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-[var(--cf-text-primary)]">
-              Authorized Tickets ({visibleTickets.length})
+              Queue ({visibleTickets.length})
             </h2>
           </div>
 
@@ -480,27 +471,24 @@ export function StaffQueuePage() {
                     }}
                     className={`w-full rounded-[var(--cf-radius-md)] border p-3.5 text-left transition ${
                       active
-                        ? "border-[var(--cf-brand-primary)] bg-[var(--cf-bg-nav-active)]"
-                        : "border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] hover:bg-[var(--cf-bg-subtle)]/70"
+                        ? "border-[var(--cf-brand-primary)] bg-[var(--cf-bg-nav-active)] shadow-xs"
+                        : "cf-glass-subtle hover:bg-white/85"
                     }`}
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-semibold text-[var(--cf-text-muted)]">
-                        {item.ticketCode}
-                      </span>
-                      <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <p className="min-w-0 flex-1 text-sm font-medium text-[var(--cf-text-primary)]">
+                        {item.title}
+                      </p>
+                      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                         <PriorityBadge priority={item.priority} />
                         <RequestStateBadge state={item.state} />
                       </div>
                     </div>
-                    <p className="mt-1.5 text-sm font-medium text-[var(--cf-text-primary)]">
-                      {item.title}
-                    </p>
-                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--cf-text-muted)]">
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--cf-text-muted)]">
                       <span className="inline-flex items-center gap-1 truncate">
                         <BuildingIcon className="h-3.5 w-3.5 shrink-0" />
                         <span className="truncate">
-                          {item.requesterName ?? "Requester"} · {item.building}
+                          {item.requesterName ?? "User"}, {item.building}
                         </span>
                       </span>
                       <div className="flex items-center gap-1.5 shrink-0">
@@ -511,7 +499,7 @@ export function StaffQueuePage() {
                                 ? "bg-[var(--cf-danger-bg)] text-[var(--cf-danger-text)]"
                                 : slaInfo.tone === "soon"
                                   ? "bg-[var(--cf-warning-bg)] text-[var(--cf-warning-text)]"
-                                  : "bg-[var(--cf-bg-subtle)] text-[var(--cf-text-secondary)]"
+                                  : "bg-white/75 text-[var(--cf-text-secondary)]"
                             }`}
                           >
                             <ClockIcon className="h-2.5 w-2.5" />
@@ -527,12 +515,12 @@ export function StaffQueuePage() {
           </ul>
         </div>
 
-        {/* Right Detail Panel */}
-        <div className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-5 shadow-[var(--cf-shadow-xs)] lg:col-span-7">
+        {/* Right Detail Panel (Ticket ID & traces revealed on click) */}
+        <div className="cf-glass rounded-[var(--cf-radius-lg)] p-5 lg:col-span-7">
           {!detail && !detailLoading && (
             <EmptyState
-              title="Select a ticket to triage"
-              description="Choose a ticket from your authorized queue to inspect SLA status, review escalations, or record work updates."
+              title="Select a request"
+              description="Click an item in the queue to triage or update its status."
             />
           )}
 
@@ -558,14 +546,14 @@ export function StaffQueuePage() {
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--cf-border-default)] pb-4">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs font-semibold text-[var(--cf-text-muted)]">
+                    <span className="rounded bg-white/80 px-2 py-0.5 font-mono text-xs font-semibold text-[var(--cf-text-secondary)]">
                       {detail.request.ticketCode}
                     </span>
                     <button
                       type="button"
                       onClick={() => handleCopyCode(detail.request.ticketCode)}
-                      aria-label="Copy ticket code"
-                      className="inline-flex items-center gap-1 rounded border border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--cf-text-secondary)] hover:bg-[var(--cf-bg-muted)]"
+                      aria-label="Copy reference ID"
+                      className="inline-flex items-center gap-1 rounded border border-[var(--cf-border-default)] bg-white/80 px-1.5 py-0.5 text-[11px] font-medium text-[var(--cf-text-secondary)] hover:bg-white"
                     >
                       {copiedCode ? (
                         <>
@@ -575,13 +563,12 @@ export function StaffQueuePage() {
                       ) : (
                         <>
                           <CopyIcon className="h-3 w-3" />
-                          <span>Copy ID</span>
+                          <span>Copy</span>
                         </>
                       )}
                     </button>
                     <span className="text-xs text-[var(--cf-text-muted)]">
-                      · {detail.request.requesterName ?? "Requester"} ·{" "}
-                      {formatRelativeAge(detail.request.createdAt)} (
+                      {detail.request.requesterName ?? "User"} (
                       {formatTimestamp(detail.request.createdAt)})
                     </span>
                   </div>
@@ -593,7 +580,7 @@ export function StaffQueuePage() {
                     <span>
                       {detail.request.building}
                       {detail.request.locationDetail
-                        ? ` · ${detail.request.locationDetail}`
+                        ? `, ${detail.request.locationDetail}`
                         : ""}
                     </span>
                     {detailSla && (
@@ -603,7 +590,7 @@ export function StaffQueuePage() {
                             ? "border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)] text-[var(--cf-danger-text)]"
                             : detailSla.tone === "soon"
                               ? "border-[var(--cf-warning-border)] bg-[var(--cf-warning-bg)] text-[var(--cf-warning-text)]"
-                              : "border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)] text-[var(--cf-text-secondary)]"
+                              : "border-[var(--cf-border-default)] bg-white/75 text-[var(--cf-text-secondary)]"
                         }`}
                       >
                         <ClockIcon className="h-3 w-3" />
@@ -622,7 +609,7 @@ export function StaffQueuePage() {
 
               {detail.request.emergencyFlagged && <EmergencyNotice />}
 
-              {/* Tabs: Triage & Execution | AI Plan & Audit Trace */}
+              {/* Tabs: Triage & Updates | Activity & Routing */}
               <div
                 role="tablist"
                 aria-label="Staff ticket panels"
@@ -639,7 +626,7 @@ export function StaffQueuePage() {
                       : "border-transparent text-[var(--cf-text-muted)] hover:text-[var(--cf-text-primary)]"
                   }`}
                 >
-                  Triage &amp; Execution
+                  Triage &amp; Updates
                 </button>
                 <button
                   type="button"
@@ -652,8 +639,8 @@ export function StaffQueuePage() {
                       : "border-transparent text-[var(--cf-text-muted)] hover:text-[var(--cf-text-primary)]"
                   }`}
                 >
-                  <span>AI Plan &amp; Audit Trace</span>
-                  <span className="rounded-full bg-[var(--cf-bg-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--cf-text-secondary)]">
+                  <span>Activity &amp; Routing</span>
+                  <span className="rounded-full bg-white/80 px-1.5 py-0.5 text-[10px] text-[var(--cf-text-secondary)] tabular-nums">
                     {detail.toolTraces.length}
                   </span>
                 </button>
@@ -668,56 +655,46 @@ export function StaffQueuePage() {
                   {detail.request.state === "needs_human_review" && (
                     <form
                       onSubmit={handleHumanDecision}
-                      className="space-y-3.5 rounded-[var(--cf-radius-lg)] border border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)]/50 p-4 sm:p-5"
+                      className="space-y-3.5 rounded-[var(--cf-radius-lg)] border border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)]/60 p-4 sm:p-5"
                     >
-                      <div className="flex items-start gap-2.5">
-                        <ShieldAlertIcon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--cf-danger-solid)]" />
-                        <div>
-                          <h3 className="text-sm font-semibold text-[var(--cf-danger-text)]">
-                            Human-in-the-Loop Triage Decision
-                          </h3>
-                          <p className="mt-0.5 text-xs text-[var(--cf-text-secondary)]">
-                            Work cannot be dispatched until an authorized reviewer
-                            approves routing, requests details, or closes this
-                            escalation.
-                          </p>
-                        </div>
+                      <div className="flex items-center gap-2">
+                        <ShieldAlertIcon className="h-4 w-4 shrink-0 text-[var(--cf-danger-solid)]" />
+                        <h3 className="text-sm font-semibold text-[var(--cf-danger-text)]">
+                          Review Decision Required
+                        </h3>
                       </div>
 
-                      <div className="grid gap-2.5 rounded-[var(--cf-radius-md)] border border-[var(--cf-danger-border)] bg-[var(--cf-bg-surface)] p-3 text-xs sm:grid-cols-3">
+                      <div className="grid gap-2.5 rounded-[var(--cf-radius-md)] border border-[var(--cf-danger-border)] bg-white/80 p-3 text-xs sm:grid-cols-3">
                         <div>
                           <span className="text-[var(--cf-text-muted)]">
-                            AI Confidence
+                            Confidence
                           </span>
                           <p className="mt-0.5 font-semibold text-[var(--cf-text-primary)] tabular-nums">
                             {detail.request.aiConfidence !== null
                               ? `${Math.round(detail.request.aiConfidence * 100)}%`
-                              : "N/A"}
-                            {matchedPolicy
-                              ? ` (floor ${Math.round(matchedPolicy.minConfidence * 100)}%)`
-                              : ""}
+                              : "Standard"}
                           </p>
                         </div>
                         <div>
                           <span className="text-[var(--cf-text-muted)]">
-                            Safety Hold
+                            Review Reason
                           </span>
                           <p className="mt-0.5 font-semibold text-[var(--cf-text-primary)]">
                             {detail.request.emergencyFlagged
-                              ? "Hazard signal detected"
-                              : "Policy review threshold"}
+                              ? "Safety Flagged"
+                              : "Policy Check"}
                           </p>
                         </div>
                         <div>
                           <span className="text-[var(--cf-text-muted)]">
-                            Action Outcome
+                            Next Step
                           </span>
                           <p className="mt-0.5 font-semibold text-[var(--cf-brand-primary)]">
                             {decision === "approve"
-                              ? "Moves to Assigned"
+                              ? "Assign to Team"
                               : decision === "request_clarification"
-                                ? "Returns to Requester"
-                                : "Closes Ticket"}
+                                ? "Ask User"
+                                : "Close Request"}
                           </p>
                         </div>
                       </div>
@@ -728,7 +705,7 @@ export function StaffQueuePage() {
                             htmlFor="decision-action"
                             className="block text-xs font-semibold text-[var(--cf-text-primary)]"
                           >
-                            Decision
+                            Action
                           </label>
                           <select
                             id="decision-action"
@@ -741,17 +718,13 @@ export function StaffQueuePage() {
                                   | "reject"
                               )
                             }
-                            className="mt-1 block min-h-[38px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-2.5 py-1.5 text-sm"
+                            className="mt-1 block min-h-[38px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white/85 px-2.5 py-1.5 text-sm"
                           >
-                            <option value="approve">
-                              Approve &amp; Route to Assigned Queue
-                            </option>
+                            <option value="approve">Approve &amp; Assign</option>
                             <option value="request_clarification">
-                              Request Clarification from Requester
+                              Request More Details
                             </option>
-                            <option value="reject">
-                              Reject / Close Duplicate or Invalid
-                            </option>
+                            <option value="reject">Close Request</option>
                           </select>
                         </div>
 
@@ -760,7 +733,7 @@ export function StaffQueuePage() {
                             htmlFor="decision-category"
                             className="block text-xs font-semibold text-[var(--cf-text-primary)]"
                           >
-                            Category Override
+                            Category
                           </label>
                           <select
                             id="decision-category"
@@ -775,11 +748,11 @@ export function StaffQueuePage() {
                               );
                               if (match) setOverrideQueue(match.queueName);
                             }}
-                            className="mt-1 block min-h-[38px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-2.5 py-1.5 text-sm"
+                            className="mt-1 block min-h-[38px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white/85 px-2.5 py-1.5 text-sm"
                           >
                             {SERVICE_CATEGORIES.map((cat) => (
                               <option key={cat} value={cat}>
-                                {formatCategoryLabel(cat)} ({cat})
+                                {formatCategoryLabel(cat)}
                               </option>
                             ))}
                           </select>
@@ -790,7 +763,7 @@ export function StaffQueuePage() {
                             htmlFor="decision-priority"
                             className="block text-xs font-semibold text-[var(--cf-text-primary)]"
                           >
-                            Priority Override
+                            Priority
                           </label>
                           <select
                             id="decision-priority"
@@ -800,11 +773,11 @@ export function StaffQueuePage() {
                                 e.target.value as RequestPriority | ""
                               )
                             }
-                            className="mt-1 block min-h-[38px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-2.5 py-1.5 text-sm"
+                            className="mt-1 block min-h-[38px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white/85 px-2.5 py-1.5 text-sm"
                           >
                             {REQUEST_PRIORITIES.map((p) => (
                               <option key={p} value={p}>
-                                {PRIORITY_LABELS[p]} ({p})
+                                {PRIORITY_LABELS[p]}
                               </option>
                             ))}
                           </select>
@@ -815,15 +788,21 @@ export function StaffQueuePage() {
                             htmlFor="decision-queue"
                             className="block text-xs font-semibold text-[var(--cf-text-primary)]"
                           >
-                            Queue Assignment
+                            Assigned Team
                           </label>
-                          <input
+                          <select
                             id="decision-queue"
-                            type="text"
                             value={overrideQueue}
                             onChange={(e) => setOverrideQueue(e.target.value)}
-                            className="mt-1 block min-h-[38px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-2.5 py-1.5 font-mono text-sm"
-                          />
+                            className="mt-1 block min-h-[38px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white/85 px-2.5 py-1.5 text-sm"
+                          >
+                            <option value="">Default Team</option>
+                            {policies.map((p) => (
+                              <option key={p.id} value={p.queueName}>
+                                {formatQueueLabel(p.queueName)}
+                              </option>
+                            ))}
+                          </select>
                         </div>
                       </div>
 
@@ -890,20 +869,20 @@ export function StaffQueuePage() {
                           >
                             {detail.request.state === "assigned" && (
                               <option value="in_progress">
-                                {formatStateLabel("in_progress")} (in_progress)
+                                {formatStateLabel("in_progress")}
                               </option>
                             )}
                             {detail.request.state === "in_progress" && (
                               <option value="resolved">
-                                {formatStateLabel("resolved")} (resolved)
+                                {formatStateLabel("resolved")}
                               </option>
                             )}
                             <option value="needs_human_review">
-                              Escalate ({formatStateLabel("needs_human_review")})
+                              Escalate for Review
                             </option>
                             {detail.request.state === "assigned" && (
                               <option value="closed">
-                                {formatStateLabel("closed")} (closed)
+                                {formatStateLabel("closed")}
                               </option>
                             )}
                           </select>

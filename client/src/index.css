@@ -1,57 +1,57 @@
 @import "tailwindcss";
 
-/* CampusFix Design System Tokens — Synchronized with Figma Variables */
+/* CampusFix Frosted Glass Design System */
 :root {
-  --cf-bg-canvas: #f6f8fb;
-  --cf-bg-surface: #ffffff;
-  --cf-bg-subtle: #f1f5f9;
-  --cf-bg-muted: #e2e8f0;
-  --cf-bg-nav-active: #eff6ff;
+  --cf-bg-canvas: #eaf0f8;
+  --cf-bg-surface: rgba(255, 255, 255, 0.78);
+  --cf-bg-subtle: rgba(241, 245, 249, 0.75);
+  --cf-bg-muted: rgba(226, 232, 240, 0.85);
+  --cf-bg-nav-active: rgba(219, 234, 254, 0.82);
 
-  --cf-border-default: #e2e8f0;
-  --cf-border-strong: #cbd5e1;
+  --cf-border-default: rgba(203, 213, 225, 0.65);
+  --cf-border-strong: rgba(148, 163, 184, 0.55);
+  --cf-border-glass: rgba(255, 255, 255, 0.88);
   --cf-border-focus: #1d4ed8;
 
   --cf-text-primary: #0f172a;
   --cf-text-secondary: #334155;
-  --cf-text-muted: #64748b;
+  --cf-text-muted: #475569;
   --cf-text-inverse: #ffffff;
 
   --cf-brand-primary: #1d4ed8;
   --cf-brand-primary-hover: #1e40af;
-  --cf-brand-primary-subtle: #dbeafe;
+  --cf-brand-primary-subtle: rgba(219, 234, 254, 0.75);
   --cf-brand-accent: #0f766e;
 
-  --cf-success-bg: #ecfdf5;
-  --cf-success-border: #a7f3d0;
+  --cf-success-bg: rgba(236, 253, 245, 0.88);
+  --cf-success-border: rgba(167, 243, 208, 0.9);
   --cf-success-text: #065f46;
 
-  --cf-warning-bg: #fffbeb;
-  --cf-warning-border: #fde68a;
+  --cf-warning-bg: rgba(255, 251, 235, 0.9);
+  --cf-warning-border: rgba(253, 230, 138, 0.9);
   --cf-warning-text: #92400e;
 
-  --cf-danger-bg: #fef2f2;
-  --cf-danger-border: #fecaca;
+  --cf-danger-bg: rgba(254, 242, 242, 0.9);
+  --cf-danger-border: rgba(254, 202, 202, 0.9);
   --cf-danger-text: #991b1b;
   --cf-danger-solid: #dc2626;
 
-  --cf-info-bg: #eff6ff;
-  --cf-info-border: #bfdbfe;
+  --cf-info-bg: rgba(239, 246, 255, 0.88);
+  --cf-info-border: rgba(191, 219, 254, 0.9);
   --cf-info-text: #1e40af;
 
-  --cf-radius-sm: 6px;
-  --cf-radius-md: 8px;
-  --cf-radius-lg: 12px;
+  --cf-radius-sm: 8px;
+  --cf-radius-md: 12px;
+  --cf-radius-lg: 16px;
 
-  --cf-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --cf-shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --cf-shadow-xs: 0 4px 20px -6px rgba(15, 23, 42, 0.07);
+  --cf-shadow-md: 0 20px 44px -14px rgba(15, 23, 42, 0.14);
 }
 
 @layer base {
   html {
     font-family:
       "Inter",
-      "Plus Jakarta Sans",
       ui-sans-serif,
       system-ui,
       -apple-system,
@@ -71,7 +71,7 @@
       ui-sans-serif,
       system-ui,
       sans-serif;
-    letter-spacing: -0.015em;
+    letter-spacing: -0.02em;
   }
 
   code,
@@ -92,6 +92,41 @@
     outline: 2px solid var(--cf-border-focus);
     outline-offset: 2px;
   }
+}
+
+/* Layered Atmospheric Mesh so frosted white glass retains depth and contrast */
+.cf-ambient-canvas {
+  background-color: #eaf0f8;
+  background-image:
+    radial-gradient(at 8% 10%, rgba(147, 197, 253, 0.42) 0px, transparent 52%),
+    radial-gradient(at 92% 14%, rgba(153, 246, 228, 0.36) 0px, transparent 48%),
+    radial-gradient(at 78% 88%, rgba(191, 219, 254, 0.38) 0px, transparent 52%);
+  background-attachment: fixed;
+}
+
+.cf-glass {
+  background: rgba(255, 255, 255, 0.74);
+  backdrop-filter: blur(14px) saturate(155%);
+  -webkit-backdrop-filter: blur(14px) saturate(155%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 8px 28px -10px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+.cf-glass-elevated {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  box-shadow:
+    0 24px 50px -14px rgba(15, 23, 42, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+}
+
+.cf-glass-subtle {
+  background: rgba(255, 255, 255, 0.56);
+  border: 1px solid rgba(203, 213, 225, 0.58);
 }
 
 .tabular-nums {

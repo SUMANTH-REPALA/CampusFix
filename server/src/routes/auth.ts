@@ -1,6 +1,10 @@
 import { Router } from "express";
 import { z } from "zod";
-import { LoginRequestSchema } from "@campusfix/shared";
+import {
+  DemoLoginRequestSchema,
+  LoginRequestSchema,
+  type UserRole,
+} from "@campusfix/shared";
 import type { AppConfig } from "../config/env.js";
 import type { AuthStore } from "../auth/store.js";
 import { signAuthToken, verifyPassword } from "../auth/jwt.js";
@@ -18,8 +22,59 @@ const OwnershipProbeSchema = z
   })
   .strict();
 
+const DEMO_EMAIL_BY_ROLE: Readonly<Record<UserRole, string>> = {
+  requester: "requester@campusfix.demo",
+  staff: "staff@campusfix.demo",
+  admin: "admin@campusfix.demo",
+};
+
 export function createAuthRouter(config: AppConfig, store: AuthStore): Router {
   const router = Router();
+
+  router.post("/demo", async (req, res, next) => {
+    try {
+      if (config.NODE_ENV === "production" || !config.DEMO_SEED_PASSWORD) {
+        res.status(403).json({
+          error: "Direct demo sign-in is disabled in this environment.",
+        });
+        return;
+      }
+
+      const parsed = DemoLoginRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: "Invalid demo role selection" });
+        return;
+      }
+
+      const user = await store.findByEmail(DEMO_EMAIL_BY_ROLE[parsed.data.role]);
+      if (!user || !user.isActive) {
+        res.status(401).json({ error: "Demo account is unavailable" });
+        return;
+      }
+
+      const validPassword = await verifyPassword(
+        config.DEMO_SEED_PASSWORD,
+        user.passwordHash
+      );
+      if (!validPassword) {
+        res.status(401).json({ error: "Demo credentials do not match" });
+        return;
+      }
+
+      const actor = {
+        id: user.id,
+        email: user.email,
+        fullName: user.fullName,
+        role: user.role,
+        queueScope: user.queueScope,
+      };
+      const token = await signAuthToken(actor, config.JWT_SECRET);
+
+      res.status(200).json({ token, user: actor });
+    } catch (err) {
+      next(err);
+    }
+  });
 
   router.post("/login", async (req, res, next) => {
     try {

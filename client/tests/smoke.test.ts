@@ -9,9 +9,12 @@ import { buildApiUrl } from "../src/lib/api";
 import {
   computeSlaStatus,
   formatCategoryLabel,
+  formatQueueLabel,
   formatRelativeAge,
+  formatRoleLabel,
   formatStateLabel,
   formatSummaryChips,
+  formatToolLabel,
   PRIORITY_WEIGHT,
   SERVICE_CATALOG,
 } from "../src/lib/formatters";
@@ -47,8 +50,11 @@ describe("Client API & shared contract smoke test", () => {
 
   it("formats categories, states, priorities, and sanitized tool trace chips cleanly", () => {
     expect(formatCategoryLabel("FACILITIES_GENERAL")).toBe(
-      "Facilities — General"
+      "General Facilities"
     );
+    expect(formatRoleLabel("requester")).toBe("User");
+    expect(formatQueueLabel("facilities-electrical")).toBe("Electrical Team");
+    expect(formatToolLabel("classify_request")).toBe("Categorize Issue");
     expect(formatStateLabel("needs_human_review")).toBe("Needs Human Review");
     expect(PRIORITY_WEIGHT.CRITICAL).toBeGreaterThan(PRIORITY_WEIGHT.HIGH);
     expect(
@@ -86,19 +92,19 @@ describe("Client API & shared contract smoke test", () => {
     expect(formatRelativeAge("2026-12-06T12:00:00.000Z", nowMs)).toBe("2d ago");
 
     expect(computeSlaStatus("2026-12-08T06:00:00.000Z", 24, "assigned", nowMs)).toEqual({
-      label: "24h SLA · 18h left",
+      label: "18h left",
       tone: "ok",
     });
     expect(computeSlaStatus("2026-12-07T13:00:00.000Z", 24, "in_progress", nowMs)).toEqual({
-      label: "24h SLA · 1h left",
+      label: "1h left",
       tone: "soon",
     });
     expect(computeSlaStatus("2026-12-07T08:00:00.000Z", 24, "assigned", nowMs)).toEqual({
-      label: "24h SLA · 4h overdue",
+      label: "4h overdue",
       tone: "overdue",
     });
     expect(computeSlaStatus("2026-12-07T08:00:00.000Z", 24, "resolved", nowMs)).toEqual({
-      label: "24h SLA · Completed",
+      label: "Completed",
       tone: "done",
     });
   });

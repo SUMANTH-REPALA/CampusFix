@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
+import { formatRoleLabel } from "../lib/formatters";
 import { useHealthStatus } from "../lib/useHealthStatus";
 import { CommandPalette } from "./CommandPalette";
 import { EmergencyNotice } from "./EmergencyNotice";
@@ -111,12 +112,12 @@ export function AppShell({ children }: AppShellProps) {
         aria-live="polite"
         aria-label={
           healthLoading
-            ? "Checking API status"
+            ? "Checking system status"
             : health?.ok
-              ? `API Online (${health.ai.model})`
-              : "API Offline"
+              ? "System Ready"
+              : "System Offline"
         }
-        className="inline-flex min-h-[34px] items-center gap-2 rounded-full border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] px-3 py-1 text-xs font-medium text-[var(--cf-text-secondary)] hover:bg-[var(--cf-bg-subtle)]"
+        className="cf-glass-subtle inline-flex min-h-[34px] items-center gap-2 rounded-full px-3 py-1 text-xs font-medium text-[var(--cf-text-secondary)] transition hover:bg-white/80"
       >
         <span
           aria-hidden="true"
@@ -129,16 +130,11 @@ export function AppShell({ children }: AppShellProps) {
           }`}
         />
         <span className="whitespace-nowrap">
-          {healthLoading ? (
-            "Checking API..."
-          ) : health?.ok ? (
-            <>
-              API Online
-              <span className="hidden md:inline"> ({health.ai.model})</span>
-            </>
-          ) : (
-            `API Offline${healthError ? `: ${healthError}` : ""}`
-          )}
+          {healthLoading
+            ? "Connecting..."
+            : health?.ok
+              ? "Connected"
+              : `Offline${healthError ? `: ${healthError}` : ""}`}
         </span>
       </button>
 
@@ -146,17 +142,17 @@ export function AppShell({ children }: AppShellProps) {
         <div
           role="dialog"
           aria-label="System connectivity status"
-          className="absolute right-0 z-40 mt-2 w-72 rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-4 text-xs shadow-[var(--cf-shadow-md)]"
+          className="cf-glass-elevated absolute right-0 z-40 mt-2 w-64 rounded-[var(--cf-radius-lg)] p-4 text-xs"
         >
           <div className="flex items-center justify-between">
             <span className="font-semibold text-[var(--cf-text-primary)]">
-              Backend Readiness
+              System Status
             </span>
             <button
               type="button"
               onClick={() => setHealthOpenPath(null)}
               aria-label="Close system status"
-              className="rounded p-1 text-[var(--cf-text-muted)] hover:bg-[var(--cf-bg-subtle)]"
+              className="rounded p-1 text-[var(--cf-text-muted)] hover:bg-slate-100"
             >
               <CloseIcon className="h-3.5 w-3.5" />
             </button>
@@ -167,16 +163,10 @@ export function AppShell({ children }: AppShellProps) {
               <dd className="font-medium capitalize">{health.database.status}</dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-[var(--cf-text-muted)]">AI Classifier</dt>
-              <dd className="font-mono text-[11px]">
-                {health.ai.configured
-                  ? `${health.ai.model} (ready)`
-                  : "Deterministic fallback"}
+              <dt className="text-[var(--cf-text-muted)]">Routing</dt>
+              <dd className="font-medium">
+                {health.ai.configured ? "Smart Routing" : "Standard Rules"}
               </dd>
-            </div>
-            <div className="flex justify-between gap-2">
-              <dt className="text-[var(--cf-text-muted)]">Environment</dt>
-              <dd className="font-mono">{health.environment}</dd>
             </div>
           </dl>
         </div>
@@ -187,7 +177,7 @@ export function AppShell({ children }: AppShellProps) {
   // Clean Public Entry / Login Shell
   if (!user) {
     return (
-      <div className="min-h-screen bg-[var(--cf-bg-canvas)] text-[var(--cf-text-primary)]">
+      <div className="cf-ambient-canvas min-h-screen text-[var(--cf-text-primary)]">
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-[var(--cf-radius-md)] focus:bg-[var(--cf-brand-primary)] focus:px-3.5 py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg"
@@ -195,19 +185,14 @@ export function AppShell({ children }: AppShellProps) {
           Skip to main content
         </a>
 
-        <header className="border-b border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)]">
+        <header className="cf-glass sticky top-0 z-30 border-x-0 border-t-0">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
             <Link to="/login" className="flex items-center gap-2.5 rounded">
-              <span className="flex h-8 w-8 items-center justify-center rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] text-xs font-bold text-white">
+              <span className="flex h-8 w-8 items-center justify-center rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] text-xs font-bold text-white shadow-xs">
                 CF
               </span>
-              <span>
-                <span className="block text-sm font-semibold text-[var(--cf-text-primary)]">
-                  CampusFix
-                </span>
-                <span className="block text-[11px] text-[var(--cf-text-muted)]">
-                  Maintenance &amp; IT Operations
-                </span>
+              <span className="text-sm font-semibold text-[var(--cf-text-primary)]">
+                CampusFix
               </span>
             </Link>
             {healthBadge}
@@ -228,7 +213,7 @@ export function AppShell({ children }: AppShellProps) {
           to="/"
           className="flex items-center gap-2.5 rounded-[var(--cf-radius-md)] px-1 py-1"
         >
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] text-xs font-bold text-white">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] text-xs font-bold text-white shadow-xs">
             CF
           </span>
           <span className="min-w-0">
@@ -236,7 +221,7 @@ export function AppShell({ children }: AppShellProps) {
               CampusFix
             </span>
             <span className="block truncate text-[11px] text-[var(--cf-text-muted)]">
-              Service Operations
+              Campus Services
             </span>
           </span>
         </Link>
@@ -269,25 +254,25 @@ export function AppShell({ children }: AppShellProps) {
         <button
           type="button"
           onClick={() => setSafetyModalOpen(true)}
-          className="flex min-h-[34px] w-full items-center gap-2 rounded-[var(--cf-radius-md)] border border-[var(--cf-danger-border)]/70 bg-[var(--cf-danger-bg)]/50 px-3 py-1.5 text-left text-xs font-medium text-[var(--cf-danger-text)] hover:bg-[var(--cf-danger-bg)]"
+          className="flex min-h-[34px] w-full items-center gap-2 rounded-[var(--cf-radius-md)] border border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)] px-3 py-1.5 text-left text-xs font-medium text-[var(--cf-danger-text)] transition hover:bg-rose-100/80"
         >
           <ShieldAlertIcon className="h-3.5 w-3.5 shrink-0 text-[var(--cf-danger-solid)]" />
-          <span>Emergency Protocol</span>
+          <span>Emergency Safety</span>
         </button>
 
-        <div className="rounded-[var(--cf-radius-md)] bg-[var(--cf-bg-subtle)] px-3 py-2.5">
+        <div className="cf-glass-subtle rounded-[var(--cf-radius-md)] px-3 py-2.5">
           <p className="truncate text-xs font-semibold text-[var(--cf-text-primary)]">
             {user.fullName}
           </p>
-          <p className="mt-0.5 truncate font-mono text-[11px] uppercase text-[var(--cf-text-muted)]">
-            {user.role} · {user.queueScope ?? "own-requests"}
+          <p className="mt-0.5 truncate text-[11px] text-[var(--cf-text-muted)]">
+            {formatRoleLabel(user.role)}
           </p>
         </div>
 
         <button
           type="button"
           onClick={logout}
-          className="flex min-h-[38px] w-full items-center justify-center gap-2 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--cf-text-secondary)] hover:bg-[var(--cf-bg-subtle)]"
+          className="flex min-h-[38px] w-full items-center justify-center gap-2 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white/80 px-3 py-2 text-xs font-semibold text-[var(--cf-text-secondary)] transition hover:bg-white"
         >
           <LogOutIcon className="h-3.5 w-3.5 shrink-0" />
           <span>Sign out</span>
@@ -297,7 +282,7 @@ export function AppShell({ children }: AppShellProps) {
   );
 
   return (
-    <div className="min-h-screen bg-[var(--cf-bg-canvas)] text-[var(--cf-text-primary)] lg:flex">
+    <div className="cf-ambient-canvas min-h-screen text-[var(--cf-text-primary)] lg:flex">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-[var(--cf-radius-md)] focus:bg-[var(--cf-brand-primary)] focus:px-3.5 py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg"
@@ -305,8 +290,8 @@ export function AppShell({ children }: AppShellProps) {
         Skip to main content
       </a>
 
-      {/* Desktop Sidebar */}
-      <aside className="hidden w-60 shrink-0 border-r border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-4 lg:sticky lg:top-0 lg:block lg:h-screen">
+      {/* Desktop Frosted Sidebar */}
+      <aside className="cf-glass hidden w-60 shrink-0 border-y-0 border-l-0 p-4 lg:sticky lg:top-0 lg:block lg:h-screen">
         {sidebarContent}
       </aside>
 
@@ -319,10 +304,10 @@ export function AppShell({ children }: AppShellProps) {
           aria-label="Mobile navigation"
         >
           <div
-            className="fixed inset-0 bg-slate-900/40"
+            className="fixed inset-0 bg-slate-900/35 backdrop-blur-xs"
             onClick={() => setDrawerOpenPath(null)}
           />
-          <div className="relative z-10 flex w-72 max-w-[85vw] flex-col border-r border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-4 shadow-[var(--cf-shadow-md)]">
+          <div className="cf-glass-elevated relative z-10 flex w-72 max-w-[85vw] flex-col rounded-r-[var(--cf-radius-lg)] p-4">
             <div className="mb-2 flex justify-end">
               <button
                 type="button"
@@ -331,7 +316,7 @@ export function AppShell({ children }: AppShellProps) {
                   menuBtnRef.current?.focus();
                 }}
                 aria-label="Close navigation menu"
-                className="flex h-9 w-9 items-center justify-center rounded-[var(--cf-radius-md)] text-[var(--cf-text-muted)] hover:bg-[var(--cf-bg-subtle)]"
+                className="flex h-9 w-9 items-center justify-center rounded-[var(--cf-radius-md)] text-[var(--cf-text-muted)] hover:bg-white/70"
               >
                 <CloseIcon className="h-4 w-4" />
               </button>
@@ -343,7 +328,7 @@ export function AppShell({ children }: AppShellProps) {
 
       {/* Main Content Shell */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)]/95 backdrop-blur-xs">
+        <header className="cf-glass sticky top-0 z-30 border-x-0 border-t-0">
           <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
             <div className="flex min-w-0 items-center gap-2.5">
               <button
@@ -351,7 +336,7 @@ export function AppShell({ children }: AppShellProps) {
                 type="button"
                 onClick={() => setDrawerOpenPath(location.pathname)}
                 aria-label="Open navigation menu"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] text-[var(--cf-text-secondary)] hover:bg-[var(--cf-bg-subtle)] lg:hidden"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-white/70 text-[var(--cf-text-secondary)] hover:bg-white lg:hidden"
               >
                 <MenuIcon className="h-4 w-4" />
               </button>
@@ -368,11 +353,11 @@ export function AppShell({ children }: AppShellProps) {
                 type="button"
                 onClick={() => setCommandOpen(true)}
                 aria-label="Open quick search"
-                className="inline-flex min-h-[34px] items-center gap-2 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)]/80 px-2.5 py-1 text-xs text-[var(--cf-text-muted)] hover:border-[var(--cf-border-strong)] hover:text-[var(--cf-text-primary)]"
+                className="cf-glass-subtle inline-flex min-h-[34px] items-center gap-2 rounded-[var(--cf-radius-md)] px-2.5 py-1 text-xs text-[var(--cf-text-muted)] transition hover:bg-white/80 hover:text-[var(--cf-text-primary)]"
               >
                 <SearchIcon className="h-3.5 w-3.5 shrink-0" />
-                <span className="hidden sm:inline">Quick search</span>
-                <kbd className="hidden items-center gap-0.5 rounded border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--cf-text-muted)] md:inline-flex">
+                <span className="hidden sm:inline">Search</span>
+                <kbd className="hidden items-center gap-0.5 rounded border border-[var(--cf-border-default)] bg-white/80 px-1.5 py-0.5 font-mono text-[10px] text-[var(--cf-text-muted)] md:inline-flex">
                   <CommandIcon className="h-2.5 w-2.5" />K
                 </kbd>
               </button>
@@ -380,10 +365,10 @@ export function AppShell({ children }: AppShellProps) {
               {location.pathname !== "/requests" && (
                 <Link
                   to="/requests?new=1"
-                  className="hidden min-h-[34px] items-center gap-1.5 rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--cf-brand-primary-hover)] sm:inline-flex"
+                  className="hidden min-h-[34px] items-center gap-1.5 rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[var(--cf-brand-primary-hover)] sm:inline-flex"
                 >
                   <PlusIcon className="h-3.5 w-3.5 shrink-0" />
-                  <span className="whitespace-nowrap">Report Issue</span>
+                  <span className="whitespace-nowrap">New Request</span>
                 </Link>
               )}
 
@@ -422,16 +407,16 @@ export function AppShell({ children }: AppShellProps) {
             onClick={() => setSafetyModalOpen(false)}
             aria-hidden="true"
           />
-          <div className="relative z-10 w-full max-w-lg rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-5 shadow-[var(--cf-shadow-md)]">
+          <div className="cf-glass-elevated relative z-10 w-full max-w-lg rounded-[var(--cf-radius-lg)] p-5">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-base font-semibold text-[var(--cf-text-primary)]">
-                Campus Safety Escalation Protocol
+                Campus Emergency Guidance
               </h2>
               <button
                 type="button"
                 onClick={() => setSafetyModalOpen(false)}
                 aria-label="Close emergency guidance"
-                className="flex h-8 w-8 items-center justify-center rounded-[var(--cf-radius-md)] text-[var(--cf-text-muted)] hover:bg-[var(--cf-bg-subtle)]"
+                className="flex h-8 w-8 items-center justify-center rounded-[var(--cf-radius-md)] text-[var(--cf-text-muted)] hover:bg-slate-100"
               >
                 <CloseIcon className="h-4 w-4" />
               </button>

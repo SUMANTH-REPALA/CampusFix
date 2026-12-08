@@ -15,12 +15,10 @@ export function EmergencyNotice({
       <div className="flex items-start gap-2.5">
         <ShieldAlertIcon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--cf-danger-solid)]" />
         <div>
-          <p className="font-semibold">Life-Safety Escalation Notice</p>
+          <p className="font-semibold">Urgent Safety Guidance</p>
           <p className="mt-1 leading-relaxed opacity-95">
-            Reports mentioning fire, smoke, gas leaks, sparking electrical
-            equipment, or severe flooding are held for mandatory human review.
-            Never wait on ticket software during an active hazard: contact campus
-            security or emergency dispatch immediately.
+            For active fire, smoke, gas leaks, sparks, or flooding, contact
+            campus emergency dispatch right away instead of waiting on a ticket.
           </p>
         </div>
       </div>

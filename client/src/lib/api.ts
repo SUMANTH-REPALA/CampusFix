@@ -19,6 +19,7 @@ import {
   type ServiceCategory,
   type ServicePolicy,
   type StaffStatusUpdateInput,
+  type UserRole,
 } from "@campusfix/shared";
 import { z } from "zod";
 
@@ -94,6 +95,20 @@ export async function loginWithPassword(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(credentials),
+  });
+  if (!res.ok) {
+    throw new ApiError(await parseErrorMessage(res), res.status);
+  }
+  return LoginResponseSchema.parse(await res.json());
+}
+
+export async function loginWithDemoRole(
+  role: UserRole
+): Promise<{ token: string; user: AuthUser }> {
+  const res = await fetch(buildApiUrl("/api/auth/demo"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ role }),
   });
   if (!res.ok) {
     throw new ApiError(await parseErrorMessage(res), res.status);

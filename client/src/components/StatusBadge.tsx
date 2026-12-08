@@ -1,5 +1,5 @@
 import type { RequestPriority, RequestState } from "@campusfix/shared";
-import { formatCategoryLabel } from "../lib/formatters";
+import { formatCategoryLabel, PRIORITY_LABELS } from "../lib/formatters";
 import {
   AlertTriangleIcon,
   CheckCircleIcon,
@@ -96,19 +96,19 @@ export function RequestStateBadge({ state }: { state: RequestState }) {
 export function PriorityBadge({ priority }: { priority: RequestPriority }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-[var(--cf-radius-sm)] border px-2 py-0.5 text-[11px] font-semibold tracking-wide whitespace-nowrap ${PRIORITY_STYLES[priority]}`}
+      className={`inline-flex items-center gap-1 rounded-[var(--cf-radius-sm)] border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${PRIORITY_STYLES[priority]}`}
     >
       {priority === "CRITICAL" && (
         <AlertTriangleIcon className="h-3 w-3 shrink-0" />
       )}
-      <span>{priority}</span>
+      <span>{PRIORITY_LABELS[priority]}</span>
     </span>
   );
 }
 
 export function CategoryChip({ category }: { category: string }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-[var(--cf-radius-sm)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)] px-2 py-0.5 text-xs font-medium text-[var(--cf-text-secondary)]">
+    <span className="inline-flex items-center gap-1 rounded-[var(--cf-radius-sm)] border border-[var(--cf-border-default)] bg-white/70 px-2 py-0.5 text-xs font-medium text-[var(--cf-text-secondary)]">
       {formatCategoryLabel(category)}
     </span>
   );
@@ -116,9 +116,9 @@ export function CategoryChip({ category }: { category: string }) {
 
 export function SlaBadge({ hours }: { hours: number }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-[var(--cf-radius-sm)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] px-2 py-0.5 text-xs font-medium text-[var(--cf-text-muted)] tabular-nums">
+    <span className="inline-flex items-center gap-1 rounded-[var(--cf-radius-sm)] border border-[var(--cf-border-default)] bg-white/75 px-2 py-0.5 text-xs font-medium text-[var(--cf-text-muted)] tabular-nums">
       <ClockIcon className="h-3 w-3 shrink-0" />
-      <span>{hours}h SLA</span>
+      <span>{hours}h target</span>
     </span>
   );
 }
