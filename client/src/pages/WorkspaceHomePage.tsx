@@ -1,27 +1,50 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import type { RequestRecord } from "@campusfix/shared";
+import type { RequestRecord, ServiceCategory } from "@campusfix/shared";
 import { useAuth } from "../context/useAuth";
 import { fetchRequests } from "../lib/api";
-import { useHealthStatus } from "../lib/useHealthStatus";
+import {
+  formatCategoryLabel,
+  formatRelativeAge,
+  SERVICE_CATALOG,
+} from "../lib/formatters";
 import {
   ArrowRightIcon,
+  BuildingIcon,
   ChartBarIcon,
-  CheckCircleIcon,
+  ElectricalIcon,
+  HardwareIcon,
+  HvacIcon,
   InboxIcon,
+  NetworkIcon,
+  PlumbingIcon,
+  PlusIcon,
   QueueIcon,
   ShieldAlertIcon,
 } from "../components/Icons";
+import { PriorityBadge, RequestStateBadge, SlaBadge } from "../components/StatusBadge";
+import { CardSkeleton, EmptyState } from "../components/EmptyState";
 
 interface WorkspaceHomePageProps {
   sectionTitle: string;
 }
 
+const CATEGORY_ICON_MAP: Record<
+  Exclude<ServiceCategory, "UNKNOWN">,
+  typeof ElectricalIcon
+> = {
+  IT_NETWORK: NetworkIcon,
+  ELECTRICAL: ElectricalIcon,
+  PLUMBING: PlumbingIcon,
+  HVAC: HvacIcon,
+  IT_HARDWARE: HardwareIcon,
+  FACILITIES_GENERAL: BuildingIcon,
+};
+
 export function WorkspaceHomePage({ sectionTitle }: WorkspaceHomePageProps) {
   const { user, token } = useAuth();
-  const { health, loading: healthLoading, error: healthError } = useHealthStatus();
-  const [recentTickets, setRecentTickets] = useState<RequestRecord[]>([]);
-  const [ticketsLoading, setTicketsLoading] = useState(true);
+  const [tickets, setTickets] = useState<RequestRecord[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!token) return;
@@ -29,64 +52,66 @@ export function WorkspaceHomePage({ sectionTitle }: WorkspaceHomePageProps) {
     fetchRequests(token)
       .then((items) => {
         if (!active) return;
-        setRecentTickets(items);
-        setTicketsLoading(false);
+        setTickets(items);
+        setLoading(false);
       })
       .catch(() => {
         if (!active) return;
-        setTicketsLoading(false);
+        setLoading(false);
       });
     return () => {
       active = false;
     };
   }, [token]);
 
-  const needsReviewCount = recentTickets.filter(
-    (r) => r.state === "needs_human_review"
-  ).length;
-  const activeCount = recentTickets.filter(
-    (r) => r.state === "assigned" || r.state === "in_progress"
-  ).length;
-  const needsClarificationCount = recentTickets.filter(
-    (r) => r.state === "needs_clarification"
-  ).length;
-  const resolvedOrClosedCount = recentTickets.filter(
-    (r) => r.state === "resolved" || r.state === "closed"
-  ).length;
+  const isStaffOrAdmin = user?.role === "staff" || user?.role === "admin";
+
+  const needsAttention = tickets.filter((t) => {
+    if (isStaffOrAdmin) {
+      return t.state === "needs_human_review" || t.state === "assigned";
+    }
+    return t.state === "needs_clarification" || t.state === "resolved";
+  });
+
+  const recentList = tickets.slice(0, 5);
 
   return (
     <div className="space-y-6">
-      {/* Role Header Card */}
-      <section className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-6 shadow-[var(--cf-shadow-xs)]">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="max-w-2xl">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--cf-brand-primary)]">
-              Authenticated Workspace
-            </p>
-            <h1 className="mt-1 text-xl font-semibold text-[var(--cf-text-primary)] sm:text-2xl">
-              {sectionTitle}
-            </h1>
-            <p className="mt-1.5 text-sm leading-relaxed text-[var(--cf-text-secondary)]">
-              Manage campus maintenance and IT requests through schema-validated
-              triage, policy checks, and verified human review gates.
+      {/* Compact Welcome & Quick Action Header */}
+      <section className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-5 shadow-[var(--cf-shadow-xs)] sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-xl font-semibold text-[var(--cf-text-primary)] sm:text-2xl">
+                {sectionTitle}
+              </h1>
+              {user && (
+                <span className="rounded-full border border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)] px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-[var(--cf-brand-primary)]">
+                  {user.role}
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-sm text-[var(--cf-text-secondary)]">
+              Welcome back, {user?.fullName}. Pick a service category to report
+              an issue or jump directly into tickets awaiting action.
             </p>
           </div>
 
           <div className="flex flex-wrap gap-2">
             <Link
-              to="/requests"
+              to="/requests?new=1"
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--cf-brand-primary-hover)]"
             >
-              <InboxIcon className="h-4 w-4 shrink-0" />
-              <span className="whitespace-nowrap">Open Requests Portal</span>
+              <PlusIcon className="h-4 w-4 shrink-0" />
+              <span className="whitespace-nowrap">Report Issue</span>
             </Link>
-            {(user?.role === "staff" || user?.role === "admin") && (
+            {isStaffOrAdmin && (
               <Link
                 to="/staff"
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-4 py-2 text-xs font-semibold text-[var(--cf-text-primary)] hover:bg-[var(--cf-bg-subtle)]"
               >
                 <QueueIcon className="h-4 w-4 shrink-0" />
-                <span className="whitespace-nowrap">Open Staff Queue</span>
+                <span className="whitespace-nowrap">Staff Queue</span>
               </Link>
             )}
             {user?.role === "admin" && (
@@ -95,191 +120,191 @@ export function WorkspaceHomePage({ sectionTitle }: WorkspaceHomePageProps) {
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-4 py-2 text-xs font-semibold text-[var(--cf-text-primary)] hover:bg-[var(--cf-bg-subtle)]"
               >
                 <ChartBarIcon className="h-4 w-4 shrink-0" />
-                <span className="whitespace-nowrap">Open Admin Dashboard</span>
+                <span className="whitespace-nowrap">Admin Metrics</span>
               </Link>
             )}
           </div>
         </div>
-
-        {user && (
-          <dl className="mt-5 grid gap-3 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)]/70 p-4 text-sm sm:grid-cols-3">
-            <div>
-              <dt className="text-xs font-medium text-[var(--cf-text-muted)]">
-                Signed-in Actor
-              </dt>
-              <dd className="mt-0.5 font-semibold text-[var(--cf-text-primary)]">
-                {user.fullName}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs font-medium text-[var(--cf-text-muted)]">
-                Verified Role
-              </dt>
-              <dd className="mt-0.5 font-mono text-xs font-semibold uppercase text-[var(--cf-brand-primary)]">
-                {user.role}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs font-medium text-[var(--cf-text-muted)]">
-                Queue Scope
-              </dt>
-              <dd className="mt-0.5 font-mono text-xs font-medium text-[var(--cf-text-primary)]">
-                {user.queueScope ?? "own-requests-only"}
-              </dd>
-            </div>
-          </dl>
-        )}
       </section>
 
-      {/* Authorized Workload Snapshot */}
-      <section aria-label="Authorized workload summary">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-4 shadow-[var(--cf-shadow-xs)]">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--cf-text-muted)]">
-              Authorized Tickets
-            </p>
-            <p className="mt-1.5 text-2xl font-bold text-[var(--cf-text-primary)] tabular-nums">
-              {ticketsLoading ? "—" : recentTickets.length}
-            </p>
-            <p className="mt-1 text-xs text-[var(--cf-text-muted)]">
-              Visible to your role scope
-            </p>
-          </div>
-
-          <div className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)]/50 p-4 shadow-[var(--cf-shadow-xs)]">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--cf-danger-text)]">
-              Needs Human Review
-            </p>
-            <p className="mt-1.5 text-2xl font-bold text-[var(--cf-danger-text)] tabular-nums">
-              {ticketsLoading ? "—" : needsReviewCount}
-            </p>
-            <p className="mt-1 text-xs text-[var(--cf-danger-text)]/80">
-              Low confidence or hazard hold
-            </p>
-          </div>
-
-          <div className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-info-border)] bg-[var(--cf-info-bg)]/50 p-4 shadow-[var(--cf-shadow-xs)]">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--cf-info-text)]">
-              Active Queue Work
-            </p>
-            <p className="mt-1.5 text-2xl font-bold text-[var(--cf-info-text)] tabular-nums">
-              {ticketsLoading ? "—" : activeCount}
-            </p>
-            <p className="mt-1 text-xs text-[var(--cf-info-text)]/80">
-              Assigned or in progress{needsClarificationCount > 0 ? ` · ${needsClarificationCount} clarifying` : ""}
-            </p>
-          </div>
-
-          <div className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-success-border)] bg-[var(--cf-success-bg)]/50 p-4 shadow-[var(--cf-shadow-xs)]">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--cf-success-text)]">
-              Resolved &amp; Closed
-            </p>
-            <p className="mt-1.5 text-2xl font-bold text-[var(--cf-success-text)] tabular-nums">
-              {ticketsLoading ? "—" : resolvedOrClosedCount}
-            </p>
-            <p className="mt-1 text-xs text-[var(--cf-success-text)]/80">
-              Completed outcomes
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Two-Column System & Role Guidance */}
-      <section className="grid gap-6 md:grid-cols-2">
-        <div className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-6 shadow-[var(--cf-shadow-xs)]">
-          <div className="flex items-center gap-2">
-            <CheckCircleIcon className="h-4 w-4 text-[var(--cf-brand-accent)]" />
-            <h2 className="text-base font-semibold text-[var(--cf-text-primary)]">
-              Recommended Actions
-            </h2>
-          </div>
-          <ul className="mt-3 space-y-2.5 text-sm text-[var(--cf-text-secondary)]">
-            <li className="flex items-center justify-between gap-2 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)]/60 px-3.5 py-2.5">
-              <span>Submit a maintenance or IT request and view its 5-step trace</span>
-              <Link
-                to="/requests"
-                className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[var(--cf-brand-primary)] hover:underline whitespace-nowrap"
-              >
-                <span>Go</span>
-                <ArrowRightIcon className="h-3.5 w-3.5" />
-              </Link>
-            </li>
-            {(user?.role === "staff" || user?.role === "admin") && (
-              <li className="flex items-center justify-between gap-2 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)]/60 px-3.5 py-2.5">
-                <span>Inspect queue tickets and update work progress</span>
-                <Link
-                  to="/staff"
-                  className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[var(--cf-brand-primary)] hover:underline whitespace-nowrap"
-                >
-                  <span>Queue</span>
-                  <ArrowRightIcon className="h-3.5 w-3.5" />
-                </Link>
-              </li>
-            )}
-            {user?.role === "admin" && (
-              <li className="flex items-center justify-between gap-2 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)]/60 px-3.5 py-2.5">
-                <span>Review escalated items and SLA policies across campus</span>
-                <Link
-                  to="/admin"
-                  className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[var(--cf-brand-primary)] hover:underline whitespace-nowrap"
-                >
-                  <span>Metrics</span>
-                  <ArrowRightIcon className="h-3.5 w-3.5" />
-                </Link>
-              </li>
-            )}
-          </ul>
-        </div>
-
-        <div className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-6 shadow-[var(--cf-shadow-xs)]">
-          <div className="flex items-center gap-2">
-            <ShieldAlertIcon className="h-4 w-4 text-[var(--cf-brand-primary)]" />
-            <h2 className="text-base font-semibold text-[var(--cf-text-primary)]">
-              Service Readiness &amp; Persistence
-            </h2>
-          </div>
-          {healthLoading && (
-            <p className="mt-3 text-sm text-[var(--cf-text-muted)]">
-              Checking backend health endpoint...
-            </p>
-          )}
-          {healthError && (
-            <div
-              role="alert"
-              className="mt-3 rounded-[var(--cf-radius-md)] border border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)] p-3 text-sm text-[var(--cf-danger-text)]"
+      {/* Action Needed Spotlight (surfaces real pending responses or escalations) */}
+      {!loading && needsAttention.length > 0 && (
+        <section
+          aria-label="Items needing your response"
+          className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-info-border)] bg-[var(--cf-info-bg)]/60 p-5 shadow-[var(--cf-shadow-xs)]"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ShieldAlertIcon className="h-4 w-4 text-[var(--cf-brand-primary)]" />
+              <h2 className="text-sm font-semibold text-[var(--cf-text-primary)]">
+                Needs Your Attention ({needsAttention.length})
+              </h2>
+            </div>
+            <Link
+              to={isStaffOrAdmin ? "/staff" : "/requests"}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--cf-brand-primary)] hover:underline whitespace-nowrap"
             >
-              {healthError}
-            </div>
-          )}
-          {!healthLoading && !healthError && health && (
-            <dl className="mt-3 space-y-2.5 text-sm">
-              <div className="flex items-center justify-between border-b border-[var(--cf-border-default)] pb-2">
-                <dt className="text-[var(--cf-text-muted)]">Service</dt>
-                <dd className="font-mono text-xs font-medium text-[var(--cf-text-primary)]">
-                  {health.service} ({health.environment})
-                </dd>
-              </div>
-              <div className="flex items-center justify-between border-b border-[var(--cf-border-default)] pb-2">
-                <dt className="text-[var(--cf-text-muted)]">PostgreSQL</dt>
-                <dd className="font-medium text-[var(--cf-text-primary)]">
-                  {health.database.status === "connected"
-                    ? "Connected (PostgreSQL active)"
-                    : health.database.status === "unavailable"
-                      ? "Configured, but unavailable"
-                      : "Not configured in local .env"}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between">
-                <dt className="text-[var(--cf-text-muted)]">AI Classifier</dt>
-                <dd className="text-right font-medium text-[var(--cf-text-primary)]">
-                  {health.ai.configured
-                    ? `${health.ai.model} configured`
-                    : `Fallback active (${health.ai.model} key unset)`}
-                </dd>
-              </div>
-            </dl>
-          )}
+              <span>View all</span>
+              <ArrowRightIcon className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+            {needsAttention.slice(0, 4).map((item) => {
+              const targetPath = isStaffOrAdmin
+                ? `/staff?ticket=${item.id}`
+                : `/requests?ticket=${item.id}`;
+              return (
+                <Link
+                  key={item.id}
+                  to={targetPath}
+                  className="flex flex-col justify-between rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-3.5 text-xs transition hover:border-[var(--cf-brand-primary)]"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono font-semibold text-[var(--cf-text-muted)]">
+                      {item.ticketCode}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <PriorityBadge priority={item.priority} />
+                      <RequestStateBadge state={item.state} />
+                    </div>
+                  </div>
+                  <p className="mt-1.5 truncate text-sm font-medium text-[var(--cf-text-primary)]">
+                    {item.title}
+                  </p>
+                  <p className="mt-1 text-[11px] text-[var(--cf-text-muted)]">
+                    {item.building} · {formatRelativeAge(item.createdAt)}
+                  </p>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Service Catalog Launcher */}
+      <section aria-label="Campus service catalog">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-[var(--cf-text-primary)]">
+              Service Catalog
+            </h2>
+            <p className="text-xs text-[var(--cf-text-muted)]">
+              Select an area below to open a pre-categorized maintenance or IT
+              request.
+            </p>
+          </div>
         </div>
+
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {SERVICE_CATALOG.map((svc) => {
+            const Icon = CATEGORY_ICON_MAP[svc.category];
+            return (
+              <Link
+                key={svc.category}
+                to={`/requests?new=1&category=${svc.category}`}
+                className="group flex flex-col justify-between rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-4 shadow-[var(--cf-shadow-xs)] transition hover:border-[var(--cf-brand-primary)]"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-[var(--cf-radius-md)] bg-[var(--cf-bg-nav-active)] text-[var(--cf-brand-primary)]">
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <SlaBadge hours={svc.slaHours} />
+                  </div>
+                  <h3 className="mt-3 text-sm font-semibold text-[var(--cf-text-primary)] group-hover:text-[var(--cf-brand-primary)]">
+                    {svc.label}
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-[var(--cf-text-secondary)]">
+                    {svc.description}
+                  </p>
+                </div>
+                <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[var(--cf-brand-primary)]">
+                  <span>Start Request</span>
+                  <ArrowRightIcon className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Recent Authorized Requests */}
+      <section className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-5 shadow-[var(--cf-shadow-xs)]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <InboxIcon className="h-4 w-4 text-[var(--cf-text-muted)]" />
+            <h2 className="text-base font-semibold text-[var(--cf-text-primary)]">
+              Recent Activity ({tickets.length})
+            </h2>
+          </div>
+          <Link
+            to={isStaffOrAdmin ? "/staff" : "/requests"}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--cf-brand-primary)] hover:underline whitespace-nowrap"
+          >
+            <span>Open full list</span>
+            <ArrowRightIcon className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        {loading ? (
+          <div className="mt-4">
+            <CardSkeleton rows={3} />
+          </div>
+        ) : recentList.length === 0 ? (
+          <div className="mt-4">
+            <EmptyState
+              title="No requests yet"
+              description="Submit your first campus maintenance or IT ticket using the Service Catalog above."
+              action={
+                <Link
+                  to="/requests?new=1"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] px-3.5 py-1.5 text-xs font-semibold text-white"
+                >
+                  <PlusIcon className="h-3.5 w-3.5" />
+                  <span>Report Issue</span>
+                </Link>
+              }
+            />
+          </div>
+        ) : (
+          <ul className="mt-4 divide-y divide-[var(--cf-border-default)]">
+            {recentList.map((item) => {
+              const target = isStaffOrAdmin
+                ? `/staff?ticket=${item.id}`
+                : `/requests?ticket=${item.id}`;
+              return (
+                <li key={item.id}>
+                  <Link
+                    to={target}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs transition hover:bg-[var(--cf-bg-subtle)]/50 px-2 rounded-[var(--cf-radius-md)]"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono font-semibold text-[var(--cf-text-muted)]">
+                          {item.ticketCode}
+                        </span>
+                        <span className="truncate text-sm font-medium text-[var(--cf-text-primary)]">
+                          {item.title}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-[var(--cf-text-muted)]">
+                        {item.building}
+                        {item.locationDetail ? ` · ${item.locationDetail}` : ""}{" "}
+                        · {formatCategoryLabel(item.normalizedCategory)} ·{" "}
+                        {formatRelativeAge(item.createdAt)}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <PriorityBadge priority={item.priority} />
+                      <RequestStateBadge state={item.state} />
+                    </div>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </section>
     </div>
   );

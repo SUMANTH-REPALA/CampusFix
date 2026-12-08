@@ -2,15 +2,19 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { useHealthStatus } from "../lib/useHealthStatus";
+import { CommandPalette } from "./CommandPalette";
+import { EmergencyNotice } from "./EmergencyNotice";
 import {
   ChartBarIcon,
   CloseIcon,
+  CommandIcon,
   InboxIcon,
   LogOutIcon,
   MenuIcon,
   OverviewIcon,
   PlusIcon,
   QueueIcon,
+  SearchIcon,
   ShieldAlertIcon,
 } from "./Icons";
 
@@ -19,8 +23,8 @@ interface AppShellProps {
 }
 
 const ROUTE_TITLES: Record<string, { full: string; short: string }> = {
-  "/": { full: "Operations Overview", short: "Overview" },
-  "/requests": { full: "Maintenance & IT Requests", short: "Requests" },
+  "/": { full: "Service Desk", short: "Service Desk" },
+  "/requests": { full: "My Requests", short: "Requests" },
   "/staff": { full: "Staff Queue & Triage", short: "Staff Queue" },
   "/admin": { full: "Admin Operations Dashboard", short: "Admin Metrics" },
   "/login": { full: "Sign In", short: "Sign In" },
@@ -32,6 +36,8 @@ export function AppShell({ children }: AppShellProps) {
   const location = useLocation();
   const [drawerOpenPath, setDrawerOpenPath] = useState<string | null>(null);
   const [healthOpenPath, setHealthOpenPath] = useState<string | null>(null);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [safetyModalOpen, setSafetyModalOpen] = useState(false);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
 
   const drawerOpen = drawerOpenPath === location.pathname;
@@ -42,28 +48,36 @@ export function AppShell({ children }: AppShellProps) {
   };
 
   useEffect(() => {
-    if (!drawerOpen) return;
     function onKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && user) {
+        e.preventDefault();
+        setCommandOpen((prev) => !prev);
+        return;
+      }
       if (e.key === "Escape") {
-        setDrawerOpenPath(null);
-        menuBtnRef.current?.focus();
+        if (commandOpen) setCommandOpen(false);
+        if (safetyModalOpen) setSafetyModalOpen(false);
+        if (drawerOpen) {
+          setDrawerOpenPath(null);
+          menuBtnRef.current?.focus();
+        }
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [drawerOpen]);
+  }, [commandOpen, safetyModalOpen, drawerOpen, user]);
 
   const navItems = [
     {
       to: "/",
-      label: "Overview",
+      label: "Service Desk",
       end: true,
       icon: OverviewIcon,
       visible: Boolean(user),
     },
     {
       to: "/requests",
-      label: "Requests",
+      label: "My Requests",
       end: false,
       icon: InboxIcon,
       visible: Boolean(user),
@@ -77,7 +91,7 @@ export function AppShell({ children }: AppShellProps) {
     },
     {
       to: "/admin",
-      label: "Admin Dashboard",
+      label: "Admin Metrics",
       end: false,
       icon: ChartBarIcon,
       visible: user?.role === "admin",
@@ -95,6 +109,13 @@ export function AppShell({ children }: AppShellProps) {
         }
         aria-expanded={healthOpen}
         aria-live="polite"
+        aria-label={
+          healthLoading
+            ? "Checking API status"
+            : health?.ok
+              ? `API Online (${health.ai.model})`
+              : "API Offline"
+        }
         className="inline-flex min-h-[34px] items-center gap-2 rounded-full border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] px-3 py-1 text-xs font-medium text-[var(--cf-text-secondary)] hover:bg-[var(--cf-bg-subtle)]"
       >
         <span
@@ -113,7 +134,7 @@ export function AppShell({ children }: AppShellProps) {
           ) : health?.ok ? (
             <>
               API Online
-              <span className="hidden sm:inline"> ({health.ai.model})</span>
+              <span className="hidden md:inline"> ({health.ai.model})</span>
             </>
           ) : (
             `API Offline${healthError ? `: ${healthError}` : ""}`
@@ -242,20 +263,18 @@ export function AppShell({ children }: AppShellProps) {
             );
           })}
         </nav>
-
-        <div className="rounded-[var(--cf-radius-md)] border border-[var(--cf-warning-border)] bg-[var(--cf-warning-bg)] p-3 text-xs text-[var(--cf-warning-text)]">
-          <div className="flex items-center gap-1.5 font-semibold">
-            <ShieldAlertIcon className="h-3.5 w-3.5 shrink-0" />
-            <span>Safety Escalation</span>
-          </div>
-          <p className="mt-1 leading-relaxed opacity-90">
-            For immediate hazards (fire, gas leak, shock, flooding), contact
-            campus emergency dispatch directly.
-          </p>
-        </div>
       </div>
 
-      <div className="space-y-3 border-t border-[var(--cf-border-default)] pt-4">
+      <div className="space-y-2.5 border-t border-[var(--cf-border-default)] pt-4">
+        <button
+          type="button"
+          onClick={() => setSafetyModalOpen(true)}
+          className="flex min-h-[34px] w-full items-center gap-2 rounded-[var(--cf-radius-md)] border border-[var(--cf-danger-border)]/70 bg-[var(--cf-danger-bg)]/50 px-3 py-1.5 text-left text-xs font-medium text-[var(--cf-danger-text)] hover:bg-[var(--cf-danger-bg)]"
+        >
+          <ShieldAlertIcon className="h-3.5 w-3.5 shrink-0 text-[var(--cf-danger-solid)]" />
+          <span>Emergency Protocol</span>
+        </button>
+
         <div className="rounded-[var(--cf-radius-md)] bg-[var(--cf-bg-subtle)] px-3 py-2.5">
           <p className="truncate text-xs font-semibold text-[var(--cf-text-primary)]">
             {user.fullName}
@@ -264,6 +283,7 @@ export function AppShell({ children }: AppShellProps) {
             {user.role} · {user.queueScope ?? "own-requests"}
           </p>
         </div>
+
         <button
           type="button"
           onClick={logout}
@@ -344,15 +364,29 @@ export function AppShell({ children }: AppShellProps) {
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCommandOpen(true)}
+                aria-label="Open quick search"
+                className="inline-flex min-h-[34px] items-center gap-2 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)]/80 px-2.5 py-1 text-xs text-[var(--cf-text-muted)] hover:border-[var(--cf-border-strong)] hover:text-[var(--cf-text-primary)]"
+              >
+                <SearchIcon className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden sm:inline">Quick search</span>
+                <kbd className="hidden items-center gap-0.5 rounded border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--cf-text-muted)] md:inline-flex">
+                  <CommandIcon className="h-2.5 w-2.5" />K
+                </kbd>
+              </button>
+
               {location.pathname !== "/requests" && (
                 <Link
-                  to="/requests"
+                  to="/requests?new=1"
                   className="hidden min-h-[34px] items-center gap-1.5 rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--cf-brand-primary-hover)] sm:inline-flex"
                 >
                   <PlusIcon className="h-3.5 w-3.5 shrink-0" />
                   <span className="whitespace-nowrap">Report Issue</span>
                 </Link>
               )}
+
               {healthBadge}
             </div>
           </div>
@@ -366,6 +400,55 @@ export function AppShell({ children }: AppShellProps) {
           {children}
         </main>
       </div>
+
+      {/* Command Palette */}
+      {commandOpen && (
+        <CommandPalette
+          onClose={() => setCommandOpen(false)}
+          onOpenSafety={() => setSafetyModalOpen(true)}
+        />
+      )}
+
+      {/* Emergency Protocol Dialog */}
+      {safetyModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Emergency safety escalation guidance"
+        >
+          <div
+            className="fixed inset-0"
+            onClick={() => setSafetyModalOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 w-full max-w-lg rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-5 shadow-[var(--cf-shadow-md)]">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-base font-semibold text-[var(--cf-text-primary)]">
+                Campus Safety Escalation Protocol
+              </h2>
+              <button
+                type="button"
+                onClick={() => setSafetyModalOpen(false)}
+                aria-label="Close emergency guidance"
+                className="flex h-8 w-8 items-center justify-center rounded-[var(--cf-radius-md)] text-[var(--cf-text-muted)] hover:bg-[var(--cf-bg-subtle)]"
+              >
+                <CloseIcon className="h-4 w-4" />
+              </button>
+            </div>
+            <EmergencyNotice />
+            <div className="mt-4 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setSafetyModalOpen(false)}
+                className="min-h-[36px] rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[var(--cf-brand-primary-hover)]"
+              >
+                Understood
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -7,10 +7,13 @@ import {
 } from "@campusfix/shared";
 import { buildApiUrl } from "../src/lib/api";
 import {
+  computeSlaStatus,
   formatCategoryLabel,
+  formatRelativeAge,
   formatStateLabel,
   formatSummaryChips,
   PRIORITY_WEIGHT,
+  SERVICE_CATALOG,
 } from "../src/lib/formatters";
 
 describe("Client API & shared contract smoke test", () => {
@@ -54,11 +57,49 @@ describe("Client API & shared contract smoke test", () => {
         slaTargetHours: 24,
         usedFallback: true,
         requestId: "hidden-uuid",
+        titleLength: 42,
+        descriptionLength: 180,
+        hasClientRequestId: true,
       })
     ).toEqual([
       { key: "Confidence", value: "35%" },
       { key: "SLA", value: "24h" },
       { key: "Fallback", value: "Yes" },
     ]);
+  });
+
+  it("exposes service catalog entries, relative age formatting, and SLA deadline computation", () => {
+    expect(SERVICE_CATALOG).toHaveLength(6);
+    expect(SERVICE_CATALOG.map((entry) => entry.category)).toEqual([
+      "IT_NETWORK",
+      "ELECTRICAL",
+      "PLUMBING",
+      "HVAC",
+      "IT_HARDWARE",
+      "FACILITIES_GENERAL",
+    ]);
+
+    const nowMs = Date.UTC(2026, 11, 8, 12, 0, 0);
+    expect(formatRelativeAge("2026-12-08T11:59:30.000Z", nowMs)).toBe("Just now");
+    expect(formatRelativeAge("2026-12-08T11:15:00.000Z", nowMs)).toBe("45m ago");
+    expect(formatRelativeAge("2026-12-08T06:00:00.000Z", nowMs)).toBe("6h ago");
+    expect(formatRelativeAge("2026-12-06T12:00:00.000Z", nowMs)).toBe("2d ago");
+
+    expect(computeSlaStatus("2026-12-08T06:00:00.000Z", 24, "assigned", nowMs)).toEqual({
+      label: "24h SLA · 18h left",
+      tone: "ok",
+    });
+    expect(computeSlaStatus("2026-12-07T13:00:00.000Z", 24, "in_progress", nowMs)).toEqual({
+      label: "24h SLA · 1h left",
+      tone: "soon",
+    });
+    expect(computeSlaStatus("2026-12-07T08:00:00.000Z", 24, "assigned", nowMs)).toEqual({
+      label: "24h SLA · 4h overdue",
+      tone: "overdue",
+    });
+    expect(computeSlaStatus("2026-12-07T08:00:00.000Z", 24, "resolved", nowMs)).toEqual({
+      label: "24h SLA · Completed",
+      tone: "done",
+    });
   });
 });

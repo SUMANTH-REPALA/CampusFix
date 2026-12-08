@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import type {
   AdminDashboardMetrics,
+  RequestPriority,
   RequestRecord,
   RequestState,
 } from "@campusfix/shared";
@@ -11,6 +12,7 @@ import {
   formatCategoryLabel,
   formatStateLabel,
   formatTimestamp,
+  PRIORITY_LABELS,
 } from "../lib/formatters";
 import {
   PriorityBadge,
@@ -27,23 +29,22 @@ import { CardSkeleton, EmptyState } from "../components/EmptyState";
 export function AdminDashboardPage() {
   const { token } = useAuth();
   const [metrics, setMetrics] = useState<AdminDashboardMetrics | null>(null);
-  const [escalated, setEscalated] = useState<RequestRecord[]>([]);
+  const [allTickets, setAllTickets] = useState<RequestRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [auditFilter, setAuditFilter] = useState("");
   const [refreshTick, setRefreshTick] = useState(0);
+  const [snapshotTimeMs, setSnapshotTimeMs] = useState(() => Date.now());
 
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
-    Promise.all([
-      fetchAdminDashboard(token),
-      fetchRequests(token, { state: "needs_human_review" }),
-    ])
-      .then(([dashboardData, escalatedItems]) => {
+    Promise.all([fetchAdminDashboard(token), fetchRequests(token)])
+      .then(([dashboardData, ticketItems]) => {
         if (cancelled) return;
         setMetrics(dashboardData);
-        setEscalated(escalatedItems);
+        setAllTickets(ticketItems);
+        setSnapshotTimeMs(Date.now());
         setError(null);
         setLoading(false);
       })
@@ -58,6 +59,33 @@ export function AdminDashboardPage() {
       cancelled = true;
     };
   }, [token, refreshTick]);
+
+  const escalated = useMemo(
+    () => allTickets.filter((t) => t.state === "needs_human_review"),
+    [allTickets]
+  );
+
+  // Real open-work ageing bands derived strictly from stored open ticket timestamps (Notion Section 20D)
+  const ageingBands = useMemo(() => {
+    const openTickets = allTickets.filter(
+      (t) => t.state !== "resolved" && t.state !== "closed"
+    );
+    let under4h = 0;
+    let from4to24h = 0;
+    let over24h = 0;
+    for (const t of openTickets) {
+      const ageHours = (snapshotTimeMs - new Date(t.createdAt).getTime()) / 3_600_000;
+      if (ageHours < 4) under4h++;
+      else if (ageHours <= 24) from4to24h++;
+      else over24h++;
+    }
+    return {
+      openTotal: openTickets.length,
+      under4h,
+      from4to24h,
+      over24h,
+    };
+  }, [allTickets, snapshotTimeMs]);
 
   const filteredAuditEvents = useMemo(() => {
     if (!metrics) return [];
@@ -94,6 +122,8 @@ export function AdminDashboardPage() {
   }
 
   const totalAll = Math.max(metrics.totals.all, 1);
+  const completionPct = Math.round((metrics.totals.processed / totalAll) * 100);
+  const reopenedCount = metrics.byState.reopened ?? 0;
 
   return (
     <div className="space-y-6">
@@ -105,8 +135,8 @@ export function AdminDashboardPage() {
               Admin Operations Dashboard
             </h1>
             <p className="mt-1 text-sm text-[var(--cf-text-secondary)]">
-              Database-derived operational totals, escalation queues, and
-              service-policy thresholds.
+              Database-derived operational totals, open-work ageing, priority
+              balance, and service-policy thresholds.
             </p>
           </div>
           <button
@@ -142,7 +172,7 @@ export function AdminDashboardPage() {
               {metrics.totals.processed}
             </p>
             <p className="mt-0.5 text-[11px] text-[var(--cf-success-text)]/80">
-              Resolved &amp; closed
+              {completionPct}% completed
             </p>
           </div>
           <div className="rounded-[var(--cf-radius-md)] border border-[var(--cf-info-border)] bg-[var(--cf-info-bg)]/60 p-4">
@@ -177,6 +207,84 @@ export function AdminDashboardPage() {
             <p className="mt-0.5 text-[11px] text-[var(--cf-warning-text)]/80">
               Safety hazard hold
             </p>
+          </div>
+        </div>
+
+        {/* Operational Health Row: Open-Work Ageing + Reopen / Priority */}
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <div className="rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-3.5 text-xs">
+            <p className="font-semibold text-[var(--cf-text-primary)]">
+              Open-Work Ageing ({ageingBands.openTotal} open)
+            </p>
+            <div className="mt-2 grid grid-cols-3 gap-2 text-center tabular-nums">
+              <div className="rounded bg-[var(--cf-bg-subtle)] px-2 py-1.5">
+                <p className="font-semibold text-[var(--cf-text-primary)]">
+                  {ageingBands.under4h}
+                </p>
+                <p className="text-[10px] text-[var(--cf-text-muted)]">&lt; 4h</p>
+              </div>
+              <div className="rounded bg-[var(--cf-bg-subtle)] px-2 py-1.5">
+                <p className="font-semibold text-[var(--cf-text-primary)]">
+                  {ageingBands.from4to24h}
+                </p>
+                <p className="text-[10px] text-[var(--cf-text-muted)]">4–24h</p>
+              </div>
+              <div className="rounded bg-[var(--cf-warning-bg)] px-2 py-1.5">
+                <p className="font-semibold text-[var(--cf-warning-text)]">
+                  {ageingBands.over24h}
+                </p>
+                <p className="text-[10px] text-[var(--cf-warning-text)]">
+                  &gt; 24h
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-3.5 text-xs">
+            <p className="font-semibold text-[var(--cf-text-primary)]">
+              Priority Distribution
+            </p>
+            <div className="mt-2 grid grid-cols-4 gap-1.5 text-center tabular-nums">
+              {(["CRITICAL", "HIGH", "MEDIUM", "LOW"] as RequestPriority[]).map(
+                (p) => (
+                  <div
+                    key={p}
+                    className="rounded bg-[var(--cf-bg-subtle)] px-1.5 py-1.5"
+                  >
+                    <p className="font-semibold text-[var(--cf-text-primary)]">
+                      {metrics.byPriority[p] ?? 0}
+                    </p>
+                    <p className="text-[10px] text-[var(--cf-text-muted)]">
+                      {PRIORITY_LABELS[p]}
+                    </p>
+                  </div>
+                )
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-3.5 text-xs">
+            <p className="font-semibold text-[var(--cf-text-primary)]">
+              Closure Quality
+            </p>
+            <div className="mt-2 grid grid-cols-2 gap-2 text-center tabular-nums">
+              <div className="rounded bg-[var(--cf-success-bg)]/60 px-2 py-1.5">
+                <p className="font-semibold text-[var(--cf-success-text)]">
+                  {completionPct}%
+                </p>
+                <p className="text-[10px] text-[var(--cf-success-text)]">
+                  Resolved/Closed
+                </p>
+              </div>
+              <div className="rounded bg-[var(--cf-bg-subtle)] px-2 py-1.5">
+                <p className="font-semibold text-[var(--cf-text-primary)]">
+                  {reopenedCount}
+                </p>
+                <p className="text-[10px] text-[var(--cf-text-muted)]">
+                  Reopened
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       </section>

@@ -14,6 +14,52 @@ export const CATEGORY_LABELS: Record<ServiceCategory, string> = {
   UNKNOWN: "General Triage",
 };
 
+export interface ServiceCatalogEntry {
+  category: Exclude<ServiceCategory, "UNKNOWN">;
+  label: string;
+  description: string;
+  slaHours: number;
+}
+
+export const SERVICE_CATALOG: readonly ServiceCatalogEntry[] = [
+  {
+    category: "IT_NETWORK",
+    label: "IT Network & Wi-Fi",
+    description: "Campus Wi-Fi dropouts, ethernet ports, access points",
+    slaHours: 8,
+  },
+  {
+    category: "ELECTRICAL",
+    label: "Electrical Systems",
+    description: "Flickering lights, outlets, switches, breaker panels",
+    slaHours: 12,
+  },
+  {
+    category: "PLUMBING",
+    label: "Plumbing & Water",
+    description: "Faucet leaks, restrooms, drainage, water supply",
+    slaHours: 12,
+  },
+  {
+    category: "HVAC",
+    label: "HVAC & Climate",
+    description: "Air conditioning, vents, heating, airflow noise",
+    slaHours: 24,
+  },
+  {
+    category: "IT_HARDWARE",
+    label: "IT Hardware & AV",
+    description: "Classroom projectors, lab computers, audio systems",
+    slaHours: 24,
+  },
+  {
+    category: "FACILITIES_GENERAL",
+    label: "Facilities — General",
+    description: "Door latches, windows, furniture, room repairs",
+    slaHours: 24,
+  },
+];
+
 export const STATE_LABELS: Record<RequestState, string> = {
   submitted: "Submitted",
   needs_clarification: "Needs Clarification",
@@ -58,20 +104,83 @@ export function formatTimestamp(iso: string): string {
   }
 }
 
+export function formatRelativeAge(
+  iso: string,
+  nowMs: number = Date.now()
+): string {
+  const created = new Date(iso).getTime();
+  if (Number.isNaN(created)) return "";
+  const diffMin = Math.max(0, Math.floor((nowMs - created) / 60_000));
+  if (diffMin < 1) return "Just now";
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDays = Math.floor(diffHr / 24);
+  return `${diffDays}d ago`;
+}
+
+export interface SlaStatusInfo {
+  label: string;
+  tone: "ok" | "soon" | "overdue" | "done";
+}
+
+export function computeSlaStatus(
+  createdAt: string,
+  slaTargetHours: number,
+  state: RequestState,
+  nowMs: number = Date.now()
+): SlaStatusInfo {
+  if (state === "resolved" || state === "closed") {
+    return { label: `${slaTargetHours}h SLA · Completed`, tone: "done" };
+  }
+  const created = new Date(createdAt).getTime();
+  if (Number.isNaN(created)) {
+    return { label: `${slaTargetHours}h SLA`, tone: "ok" };
+  }
+  const elapsedHours = (nowMs - created) / 3_600_000;
+  const remainingHours = slaTargetHours - elapsedHours;
+  if (remainingHours < 0) {
+    return {
+      label: `${slaTargetHours}h SLA · ${Math.ceil(Math.abs(remainingHours))}h overdue`,
+      tone: "overdue",
+    };
+  }
+  if (remainingHours <= 2) {
+    return {
+      label: `${slaTargetHours}h SLA · ${Math.max(1, Math.round(remainingHours))}h left`,
+      tone: "soon",
+    };
+  }
+  return {
+    label: `${slaTargetHours}h SLA · ${Math.round(remainingHours)}h left`,
+    tone: "ok",
+  };
+}
+
 export interface SummaryChip {
   key: string;
   value: string;
 }
+
+const NOISE_TELEMETRY_KEYS = new Set([
+  "requestId",
+  "requesterRole",
+  "alwaysReviewHighRisk",
+  "hasClientRequestId",
+  "hasLocationDetail",
+  "titleLength",
+  "descriptionLength",
+  "duplicate",
+]);
 
 export function formatSummaryChips(
   record: Record<string, unknown>
 ): SummaryChip[] {
   const labelMap: Record<string, string> = {
     building: "Building",
+    category: "Category",
     matchedCategory: "Matched category",
     normalizedCategory: "Category",
-    hasClientRequestId: "Idempotency key",
-    category: "Category",
     categoryHint: "Hint",
     confidence: "Confidence",
     usedFallback: "Fallback",
@@ -88,19 +197,16 @@ export function formatSummaryChips(
     nextState: "Next state",
     ticketCode: "Ticket",
     priority: "Priority",
-    duplicate: "Duplicate",
-    hasLocationDetail: "Room detail",
-    titleLength: "Title chars",
-    descriptionLength: "Notes chars",
     missingInfoCount: "Missing items",
     safetySignalCount: "Safety signals",
   };
 
-  const skipKeys = new Set(["requestId", "requesterRole", "alwaysReviewHighRisk"]);
   const chips: SummaryChip[] = [];
 
   for (const [k, raw] of Object.entries(record)) {
-    if (skipKeys.has(k) || raw === null || raw === undefined) continue;
+    if (NOISE_TELEMETRY_KEYS.has(k) || raw === null || raw === undefined) {
+      continue;
+    }
     const label = labelMap[k] ?? k;
     let display: string;
 
