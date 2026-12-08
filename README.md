@@ -40,16 +40,27 @@ Other campus domains (hostel, library, transport, events, assets, preventive mai
 - **Server-Verified Authentication & RBAC:** HS256 JWTs (`iss: campusfix-api`, `aud: campusfix-client`, 2h expiry) via `jose` and bcrypt password hashing. Ownership (`requester`), queue scope (`staff`), and full operational visibility (`admin`) are enforced server-side on every read/mutation.
 - **Deterministic Authority Over AI:** Gemini outputs strict JSON validated with Zod (`ClassificationOutputSchema`), bounded timeouts/retries, and a deterministic fallback when unconfigured or invalid. Life-safety hazards (`fire`, `smoke`, `gas leak`, `sparking`, `live wire`, `electric shock`, `major flood`, `burning smell`), low confidence, abstentions, or `HIGH`/`CRITICAL` policy thresholds always route to `needs_human_review`.
 - **PostgreSQL Persistence & Append-Only Protection:** Database triggers (`prevent_append_only_mutation`) reject `UPDATE`, `DELETE`, and `TRUNCATE` on `request_audit_events` and `agent_tool_traces`. RLS `deny_all_*` policies and `REVOKE ALL` lock down Supabase Data API roles (`anon`, `authenticated`). In `production`, server startup and `/api/health` fail closed if PostgreSQL is absent or unreachable.
-- **Hosted Schema Boundary:** [20261208045913_initial_campusfix_schema.sql](supabase/migrations/20261208045913_initial_campusfix_schema.sql) has been applied only to the isolated local PostgreSQL 17 test container (`campusfix_local_pg17` on `127.0.0.1:55432`) and has **not** been applied to hosted Supabase (`pgndlvqofguakgqjvsof`).
+- **Hosted Schema & Gate Status:** [20261208045913_initial_campusfix_schema.sql](supabase/migrations/20261208045913_initial_campusfix_schema.sql) was applied once to the hosted Supabase project (`pgndlvqofguakgqjvsof`) during Gate A (6 tables, 7 baseline `service_policies`, RLS enabled, append-only triggers verified; zero hosted seed data). Live Gemini API verification (Gate B) remains pending retest after a prior `25s` timeout (`AbortError`); deterministic fallback remains active when Gemini is unavailable or unconfigured.
 
 ## Local Setup & Execution
+
+**Prerequisites:** Node.js `>= 22.9.0` (verified on `v24.22.3`) and npm.
 
 1. **Install dependencies:**
    ```bash
    npm install
    ```
-2. **Start an isolated local PostgreSQL 17 database** (example port `55432`, leaving any existing databases untouched), and apply [20261208045913_initial_campusfix_schema.sql](supabase/migrations/20261208045913_initial_campusfix_schema.sql).
-3. **Configure environment locally** (copy `.env.example` to gitignored `.env`, or pass variables in-process; never commit secrets):
+2. **Choose your PostgreSQL 17 target:**
+   - **Isolated local development/testing:** Start a local PostgreSQL 17 container on a non-conflicting port (for example `127.0.0.1:55432`) and apply [20261208045913_initial_campusfix_schema.sql](supabase/migrations/20261208045913_initial_campusfix_schema.sql).
+   - **Hosted Supabase Session Pooler:** Set `DATABASE_URL` in `.env` to the exact Supabase Session Pooler URI (port `5432`). Download the official Supabase CA certificate (`prod-ca-2021.crt`) from **Supabase Dashboard → Project Settings → Database → SSL Configuration** to a location outside Git (for example `$HOME/.certs/prod-ca-2021.crt`), and export `NODE_EXTRA_CA_CERTS` in the shell before launching Node so strict TLS verification (`rejectUnauthorized: true`) succeeds without disabling SSL verification:
+     ```bash
+     export NODE_EXTRA_CA_CERTS="$HOME/.certs/prod-ca-2021.crt"
+     ```
+     On Windows PowerShell:
+     ```powershell
+     $env:NODE_EXTRA_CA_CERTS = "$env:USERPROFILE\.certs\prod-ca-2021.crt"
+     ```
+3. **Configure environment locally** (copy `.env.example` to gitignored `.env`; never commit secrets):
    - `NODE_ENV` (`development` | `test` | `production`), `PORT` (default `4000`), `CORS_ORIGIN` (`http://localhost:5173`)
    - `JWT_SECRET` (random string, minimum 32 characters)
    - `DATABASE_URL` (server-only `postgresql://` / `postgres://` URI; non-local URIs enforce TLS certificate verification)
@@ -62,6 +73,7 @@ Other campus domains (hostel, library, transport, events, assets, preventive mai
    npm run build
    npm run dev
    ```
+   `npm run dev` (and `npm run dev:server`) runs `@campusfix/server` with working directory `server/` and uses Node's native `--env-file-if-exists=../.env` flag to load the root `.env` automatically while still honoring any shell-exported overrides. If running compiled output directly from the repository root instead of workspace scripts, pass `node --env-file=.env server/dist/index.js`.
    Open `http://localhost:5173` (synthetic accounts when seeded: `requester@campusfix.demo`, `staff@campusfix.demo`, `itstaff@campusfix.demo`, `admin@campusfix.demo`).
 
 ## Verification Scripts

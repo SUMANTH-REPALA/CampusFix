@@ -170,5 +170,26 @@ describe("Gemini adapter (mocked) and LangGraph.js foundation", () => {
     expect(fallbackRes.classification.abstain).toBe(true);
     expect(fallbackRes.classification.needsReview).toBe(true);
     expect(fallbackRes.errorSummary).toMatch(/timeout|abort/i);
+
+    const singleShotAbortAdapter = new GeminiClassificationAdapter({
+      model: "gemini-3.8-flash",
+      maxRetries: 0,
+      runner: {
+        async createStructuredInteraction() {
+          throw new DOMException("This operation was aborted", "AbortError");
+        },
+      },
+    });
+    const abortFallback = await singleShotAbortAdapter.classifyWithFallback({
+      title: "Classroom ceiling light flickering",
+      building: "Academic Block A",
+      locationDetail: "Room 101",
+      description: "A classroom ceiling light is flickering and needs inspection.",
+    });
+    expect(abortFallback.usedFallback).toBe(true);
+    expect(abortFallback.attempts).toBe(1);
+    expect(abortFallback.classification.abstain).toBe(true);
+    expect(abortFallback.classification.needsReview).toBe(true);
+    expect(abortFallback.errorSummary).toContain("aborted");
   });
 });
