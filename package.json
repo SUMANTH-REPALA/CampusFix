@@ -1,0 +1,31 @@
+{
+  "name": "campusfix",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,client -c cyan,green \"npm --workspace=@campusfix/server run dev\" \"npm --workspace=@campusfix/client run dev\"",
+    "dev:server": "npm --workspace=@campusfix/server run dev",
+    "dev:client": "npm --workspace=@campusfix/client run dev",
+    "build": "npm --workspace=@campusfix/shared run build && npm --workspace=@campusfix/server run build && npm --workspace=@campusfix/client run build",
+    "typecheck": "npm --workspace=@campusfix/shared run typecheck && npm --workspace=@campusfix/server run typecheck && npm --workspace=@campusfix/client run typecheck",
+    "lint": "eslint .",
+    "test": "npm --workspace=@campusfix/server run test && npm --workspace=@campusfix/client run test"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "concurrently": "10.1.0",
+    "eslint": "10.16.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "eslint-plugin-react-refresh": "0.5.8",
+    "globals": "17.15.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2"
+  }
+}
