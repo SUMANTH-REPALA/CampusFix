@@ -73,18 +73,28 @@ export function WorkspaceHomePage({ sectionTitle }: WorkspaceHomePageProps) {
                 ({health.environment})
               </li>
               <li>
-                PostgreSQL config:{" "}
+                PostgreSQL connectivity:{" "}
                 <span className="font-medium">
-                  {health.database.configured
-                    ? "Configured (server-side)"
-                    : "Not yet configured in local .env"}
+                  {health.database.status === "connected"
+                    ? "Connected (SELECT 1 verified)"
+                    : health.database.status === "unavailable"
+                      ? "Configured, but unavailable"
+                      : "Not configured in local .env"}
+                </span>
+              </li>
+              <li>
+                Persistence mode:{" "}
+                <span className="font-medium">
+                  {health.database.persistenceImplemented
+                    ? "PostgreSQL active"
+                    : "In-memory auth only (DB persistence pending Batch 2)"}
                 </span>
               </li>
               <li>
                 Gemini AI config:{" "}
                 <span className="font-medium">
                   {health.ai.configured
-                    ? `Configured (${health.ai.model})`
+                    ? `Key configured (${health.ai.model}; live call not probed by /health)`
                     : `Not yet configured (${health.ai.model})`}
                 </span>
               </li>

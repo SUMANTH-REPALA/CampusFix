@@ -4,11 +4,16 @@ import rateLimit from "express-rate-limit";
 import helmet from "helmet";
 import type { AppConfig } from "./config/env.js";
 import { InMemoryAuthStore, type AuthStore } from "./auth/store.js";
+import {
+  createDatabaseHealthChecker,
+  type DatabaseHealthChecker,
+} from "./db/pool.js";
 import { createHealthRouter } from "./routes/health.js";
 import { createAuthRouter } from "./routes/auth.js";
 
 export interface CreateAppOptions {
   authStore?: AuthStore;
+  dbHealthChecker?: DatabaseHealthChecker;
 }
 
 export function createApp(
@@ -17,6 +22,8 @@ export function createApp(
 ): express.Express {
   const app = express();
   const authStore = options.authStore ?? new InMemoryAuthStore();
+  const dbHealthChecker =
+    options.dbHealthChecker ?? createDatabaseHealthChecker(null);
 
   app.disable("x-powered-by");
   app.use(helmet());
@@ -38,7 +45,7 @@ export function createApp(
     message: { error: "Too many authentication requests; try again later." },
   });
 
-  app.use("/api/health", createHealthRouter(config));
+  app.use("/api/health", createHealthRouter(config, dbHealthChecker));
   app.use("/api/auth", authLimiter, createAuthRouter(config, authStore));
 
   app.use((_req, res) => {

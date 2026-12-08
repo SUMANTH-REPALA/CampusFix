@@ -97,6 +97,13 @@ export const ClassificationOutputSchema = z.object({
 });
 export type ClassificationOutput = z.infer<typeof ClassificationOutputSchema>;
 
+export const DatabaseHealthStatusSchema = z.enum([
+  "not_configured",
+  "connected",
+  "unavailable",
+]);
+export type DatabaseHealthStatus = z.infer<typeof DatabaseHealthStatusSchema>;
+
 export const HealthResponseSchema = z.object({
   ok: z.boolean(),
   service: z.literal("campusfix-api"),
@@ -104,7 +111,10 @@ export const HealthResponseSchema = z.object({
   timestamp: z.string(),
   database: z.object({
     configured: z.boolean(),
+    connected: z.boolean(),
+    status: DatabaseHealthStatusSchema,
     engine: z.literal("postgresql"),
+    persistenceImplemented: z.boolean(),
   }),
   ai: z.object({
     configured: z.boolean(),

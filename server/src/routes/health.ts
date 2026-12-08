@@ -1,27 +1,33 @@
 import { Router } from "express";
 import { HealthResponseSchema, type HealthResponse } from "@campusfix/shared";
 import type { AppConfig } from "../config/env.js";
+import type { DatabaseHealthChecker } from "../db/pool.js";
 
-export function createHealthRouter(config: AppConfig): Router {
+export function createHealthRouter(
+  config: AppConfig,
+  checkDatabaseHealth: DatabaseHealthChecker
+): Router {
   const router = Router();
 
-  router.get("/", (_req, res) => {
-    const payload: HealthResponse = HealthResponseSchema.parse({
-      ok: true,
-      service: "campusfix-api",
-      environment: config.NODE_ENV,
-      timestamp: new Date().toISOString(),
-      database: {
-        configured: Boolean(config.SUPABASE_URL && config.SUPABASE_SECRET_KEY),
-        engine: "postgresql",
-      },
-      ai: {
-        configured: Boolean(config.GEMINI_API_KEY),
-        model: config.GEMINI_MODEL,
-      },
-    });
+  router.get("/", async (_req, res, next) => {
+    try {
+      const db = await checkDatabaseHealth();
+      const payload: HealthResponse = HealthResponseSchema.parse({
+        ok: db.status !== "unavailable",
+        service: "campusfix-api",
+        environment: config.NODE_ENV,
+        timestamp: new Date().toISOString(),
+        database: db,
+        ai: {
+          configured: Boolean(config.GEMINI_API_KEY),
+          model: config.GEMINI_MODEL,
+        },
+      });
 
-    res.status(200).json(payload);
+      res.status(200).json(payload);
+    } catch (err) {
+      next(err);
+    }
   });
 
   return router;

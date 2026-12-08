@@ -5,9 +5,23 @@ const OptionalNonEmptyString = z.preprocess(
   z.string().min(1).optional()
 );
 
-const OptionalUrlString = z.preprocess(
+const OptionalPostgresUrl = z.preprocess(
   (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
-  z.string().url().optional()
+  z
+    .string()
+    .refine((value) => {
+      try {
+        const parsed = new URL(value);
+        return (
+          (parsed.protocol === "postgres:" ||
+            parsed.protocol === "postgresql:") &&
+          Boolean(parsed.hostname)
+        );
+      } catch {
+        return false;
+      }
+    }, "DATABASE_URL must be a valid postgres:// or postgresql:// connection URI")
+    .optional()
 );
 
 export const EnvSchema = z
@@ -32,8 +46,8 @@ export const EnvSchema = z
     ),
     GEMINI_API_KEY: OptionalNonEmptyString,
     GEMINI_MODEL: z.string().min(1).default("gemini-3.8-flash"),
-    SUPABASE_URL: OptionalUrlString,
-    SUPABASE_SECRET_KEY: OptionalNonEmptyString,
+    DATABASE_URL: OptionalPostgresUrl,
+    PG_POOL_MAX: z.coerce.number().int().min(1).max(10).default(5),
   })
   .superRefine((val, ctx) => {
     if (val.NODE_ENV === "production" && val.DEMO_SEED_PASSWORD) {
@@ -41,20 +55,6 @@ export const EnvSchema = z
         code: z.ZodIssueCode.custom,
         path: ["DEMO_SEED_PASSWORD"],
         message: "DEMO_SEED_PASSWORD must not be set in production",
-      });
-    }
-    if (val.SUPABASE_URL && !val.SUPABASE_SECRET_KEY) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["SUPABASE_SECRET_KEY"],
-        message: "SUPABASE_SECRET_KEY is required when SUPABASE_URL is set",
-      });
-    }
-    if (val.SUPABASE_SECRET_KEY && !val.SUPABASE_URL) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["SUPABASE_URL"],
-        message: "SUPABASE_URL is required when SUPABASE_SECRET_KEY is set",
       });
     }
   });

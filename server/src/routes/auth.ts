@@ -69,8 +69,31 @@ export function createAuthRouter(config: AppConfig, store: AuthStore): Router {
   router.get(
     "/me",
     authenticate(config.JWT_SECRET),
-    (req: AuthenticatedRequest, res) => {
-      res.status(200).json({ user: req.auth });
+    async (req: AuthenticatedRequest, res, next) => {
+      try {
+        if (!req.auth) {
+          res.status(401).json({ error: "Authentication required" });
+          return;
+        }
+        const currentUser = await store.findById(req.auth.id);
+        if (!currentUser || !currentUser.isActive) {
+          res
+            .status(401)
+            .json({ error: "Account is inactive or no longer exists" });
+          return;
+        }
+        res.status(200).json({
+          user: {
+            id: currentUser.id,
+            email: currentUser.email,
+            fullName: currentUser.fullName,
+            role: currentUser.role,
+            queueScope: currentUser.queueScope,
+          },
+        });
+      } catch (err) {
+        next(err);
+      }
     }
   );
 

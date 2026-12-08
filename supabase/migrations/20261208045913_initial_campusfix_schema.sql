@@ -4,23 +4,28 @@
 -- SECURITY MODEL NOTICE:
 -- 1. Row Level Security (RLS) is ENABLED on every table in public.
 -- 2. Table grants to anon/authenticated are explicitly revoked and closed by default.
--- 3. CampusFix Express backend uses server-side JWT authentication and may connect
---    with a privileged server role / SUPABASE_SECRET_KEY (which BYPASSES RLS in Supabase).
---    Therefore, Express MUST enforce every actor, role, ownership, queue-scope, and
---    workflow-transition check in server code; do NOT claim RLS protects secret-key queries.
--- 4. No SECURITY DEFINER functions are used in this migration.
+-- 3. CampusFix Express backend connects directly to PostgreSQL via pg.Pool using a
+--    server-only DATABASE_URL (not the Supabase Data REST API). Server-side Postgres
+--    roles / pooler connections may bypass RLS depending on role attributes; therefore,
+--    Express MUST enforce every actor, role, ownership, queue-scope, and workflow-
+--    transition check in server code.
+-- 4. Append-only triggers block ordinary UPDATE, DELETE, and TRUNCATE operations on
+--    audit/trace tables; database owners/superusers retain DDL privileges to alter or
+--    drop triggers, so immutability is enforced at the application/role boundary.
+-- 5. No SECURITY DEFINER functions are used in this migration.
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 -- ---------------------------------------------------------------------------
--- 1. Trigger helpers (non-SECURITY DEFINER)
+-- 1. Trigger helpers (non-SECURITY DEFINER, fixed safe search_path)
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.set_updated_at()
 RETURNS trigger
 LANGUAGE plpgsql
+SET search_path = ''
 AS $$
 BEGIN
-  NEW.updated_at = NOW();
+  NEW.updated_at = pg_catalog.now();
   RETURN NEW;
 END;
 $$;
@@ -28,9 +33,10 @@ $$;
 CREATE OR REPLACE FUNCTION public.prevent_append_only_mutation()
 RETURNS trigger
 LANGUAGE plpgsql
+SET search_path = ''
 AS $$
 BEGIN
-  RAISE EXCEPTION 'Append-only audit/trace table (%) does not allow %', TG_TABLE_NAME, TG_OP;
+  RAISE EXCEPTION 'Append-only audit/trace table (%.%) does not allow %', TG_TABLE_SCHEMA, TG_TABLE_NAME, TG_OP;
 END;
 $$;
 
@@ -46,7 +52,8 @@ CREATE TABLE public.user_profiles (
   password_hash text NOT NULL,
   is_active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT NOW(),
-  updated_at timestamptz NOT NULL DEFAULT NOW()
+  updated_at timestamptz NOT NULL DEFAULT NOW(),
+  CONSTRAINT chk_user_profiles_email_lowercase CHECK (email = pg_catalog.lower(pg_catalog.btrim(email)))
 );
 
 CREATE INDEX idx_user_profiles_role ON public.user_profiles (role);
@@ -221,6 +228,11 @@ CREATE TRIGGER trg_request_audit_events_append_only
   FOR EACH ROW
   EXECUTE FUNCTION public.prevent_append_only_mutation();
 
+CREATE TRIGGER trg_request_audit_events_no_truncate
+  BEFORE TRUNCATE ON public.request_audit_events
+  FOR EACH STATEMENT
+  EXECUTE FUNCTION public.prevent_append_only_mutation();
+
 -- ---------------------------------------------------------------------------
 -- 6. Agent execution records
 -- ---------------------------------------------------------------------------
@@ -261,6 +273,11 @@ CREATE INDEX idx_agent_tool_traces_request_step ON public.agent_tool_traces (req
 CREATE TRIGGER trg_agent_tool_traces_append_only
   BEFORE UPDATE OR DELETE ON public.agent_tool_traces
   FOR EACH ROW
+  EXECUTE FUNCTION public.prevent_append_only_mutation();
+
+CREATE TRIGGER trg_agent_tool_traces_no_truncate
+  BEFORE TRUNCATE ON public.agent_tool_traces
+  FOR EACH STATEMENT
   EXECUTE FUNCTION public.prevent_append_only_mutation();
 
 -- ---------------------------------------------------------------------------

@@ -13,7 +13,19 @@ describe("Environment configuration validation", () => {
     const cfg = parseEnv(VALID_BASE);
     expect(cfg.PORT).toBe(4000);
     expect(cfg.GEMINI_MODEL).toBe("gemini-3.8-flash");
+    expect(cfg.PG_POOL_MAX).toBe(5);
+    expect(cfg.DATABASE_URL).toBeUndefined();
     expect(cfg.GEMINI_API_KEY).toBeUndefined();
+  });
+
+  it("accepts valid postgres DATABASE_URL and bounded PG_POOL_MAX", () => {
+    const cfg = parseEnv({
+      ...VALID_BASE,
+      DATABASE_URL: "postgresql://user:pass@localhost:5432/postgres",
+      PG_POOL_MAX: "4",
+    });
+    expect(cfg.DATABASE_URL).toBe("postgresql://user:pass@localhost:5432/postgres");
+    expect(cfg.PG_POOL_MAX).toBe(4);
   });
 
   it("rejects missing JWT_SECRET", () => {
@@ -37,11 +49,17 @@ describe("Environment configuration validation", () => {
     expect(errorMessage).not.toContain(shortSecret);
   });
 
-  it("rejects invalid CORS_ORIGIN and out-of-range PORT", () => {
+  it("rejects invalid CORS_ORIGIN, out-of-range PORT, invalid DATABASE_URL, and excessive PG_POOL_MAX", () => {
     expect(() =>
       parseEnv({ ...VALID_BASE, CORS_ORIGIN: "not-a-url" })
     ).toThrow(/CORS_ORIGIN/);
     expect(() => parseEnv({ ...VALID_BASE, PORT: "99999" })).toThrow(/PORT/);
+    expect(() =>
+      parseEnv({ ...VALID_BASE, DATABASE_URL: "https://not-postgres.example.com" })
+    ).toThrow(/DATABASE_URL/);
+    expect(() =>
+      parseEnv({ ...VALID_BASE, PG_POOL_MAX: "50" })
+    ).toThrow(/PG_POOL_MAX/);
   });
 
   it("rejects DEMO_SEED_PASSWORD when NODE_ENV is production", () => {
@@ -52,14 +70,5 @@ describe("Environment configuration validation", () => {
         DEMO_SEED_PASSWORD: "synthetic-demo-password",
       })
     ).toThrow(/DEMO_SEED_PASSWORD/);
-  });
-
-  it("requires paired SUPABASE_URL and SUPABASE_SECRET_KEY", () => {
-    expect(() =>
-      parseEnv({
-        ...VALID_BASE,
-        SUPABASE_URL: "https://pgndlvqofguakgqjvsof.supabase.co",
-      })
-    ).toThrow(/SUPABASE_SECRET_KEY/);
   });
 });

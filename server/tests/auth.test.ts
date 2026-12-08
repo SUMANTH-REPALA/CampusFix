@@ -1,3 +1,4 @@
+import { SignJWT } from "jose";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
@@ -169,5 +170,106 @@ describe("Authentication, JWT verification, and RBAC boundaries", () => {
         assignedQueue: "campus-it-network",
       });
     expect(deniedQueue.status).toBe(403);
+  });
+
+  it("rejects expired, forged, wrong-issuer/audience, and malformed bearer tokens, and enforces active status on /me", async () => {
+    const { config, store, app } = setupTestServer();
+    await seedDemoUsersIfEnabled(store, config);
+
+    const loginRes = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "requester@campusfix.demo", password: TEST_DEMO_PASS });
+    expect(loginRes.status).toBe(200);
+    const validToken = loginRes.body.token as string;
+    const requesterId = loginRes.body.user.id as string;
+
+    // 1. Malformed Authorization headers
+    for (const badHeader of ["Token abc", "Bearer ", "Bearer not-a-jwt"]) {
+      const res = await request(app)
+        .get("/api/auth/me")
+        .set("Authorization", badHeader);
+      expect(res.status).toBe(401);
+    }
+
+    // 2. Expired JWT
+    const key = new TextEncoder().encode(config.JWT_SECRET);
+    const expiredJwt = await new SignJWT({
+      email: "requester@campusfix.demo",
+      fullName: "Demo Campus Requester",
+      role: "requester",
+      queueScope: null,
+    })
+      .setProtectedHeader({ alg: "HS256", typ: "JWT" })
+      .setSubject(requesterId)
+      .setIssuer("campusfix-api")
+      .setAudience("campusfix-client")
+      .setIssuedAt(Math.floor(Date.now() / 1000) - 7200)
+      .setExpirationTime(Math.floor(Date.now() / 1000) - 60)
+      .sign(key);
+    expect(
+      (
+        await request(app)
+          .get("/api/auth/me")
+          .set("Authorization", `Bearer ${expiredJwt}`)
+      ).status
+    ).toBe(401);
+
+    // 3. Forged / wrong-secret JWT
+    const wrongKey = new TextEncoder().encode(
+      "wrong-secret-key-for-forgery-attempt-min-32"
+    );
+    const forgedJwt = await new SignJWT({
+      email: "admin@campusfix.demo",
+      fullName: "Forged Admin",
+      role: "admin",
+      queueScope: "*",
+    })
+      .setProtectedHeader({ alg: "HS256", typ: "JWT" })
+      .setSubject(requesterId)
+      .setIssuer("campusfix-api")
+      .setAudience("campusfix-client")
+      .setIssuedAt()
+      .setExpirationTime("1h")
+      .sign(wrongKey);
+    expect(
+      (
+        await request(app)
+          .get("/api/auth/scopes/admin")
+          .set("Authorization", `Bearer ${forgedJwt}`)
+      ).status
+    ).toBe(401);
+
+    // 4. Wrong issuer or wrong audience
+    const wrongIssuerJwt = await new SignJWT({
+      email: "requester@campusfix.demo",
+      fullName: "Demo Campus Requester",
+      role: "requester",
+      queueScope: null,
+    })
+      .setProtectedHeader({ alg: "HS256", typ: "JWT" })
+      .setSubject(requesterId)
+      .setIssuer("other-service")
+      .setAudience("campusfix-client")
+      .setIssuedAt()
+      .setExpirationTime("1h")
+      .sign(key);
+    expect(
+      (
+        await request(app)
+          .get("/api/auth/me")
+          .set("Authorization", `Bearer ${wrongIssuerJwt}`)
+      ).status
+    ).toBe(401);
+
+    // 5. Deactivated user loses /me access even with an unexpired token
+    const existing = await store.findById(requesterId);
+    expect(existing).not.toBeNull();
+    if (existing) {
+      await store.upsertUser({ ...existing, isActive: false });
+    }
+    const deactivatedRes = await request(app)
+      .get("/api/auth/me")
+      .set("Authorization", `Bearer ${validToken}`);
+    expect(deactivatedRes.status).toBe(401);
   });
 });

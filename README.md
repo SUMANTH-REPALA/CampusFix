@@ -4,31 +4,38 @@
 
 ## Purpose & Hackathon MVP Scope
 
-CampusFix is designed to grow into a college-wide operations and service automation platform. For the hackathon MVP (**Batch 1–2**), scope is strictly bounded to **one complete workflow**: **campus maintenance and IT service requests** (intake → structured AI classification → deterministic policy routing → human review where required → staff updates → admin dashboard).
+CampusFix is designed to grow into a college-wide operations and service automation platform. For the hackathon MVP, scope is strictly bounded to **one complete workflow**: **campus maintenance and IT service requests** (intake → structured AI classification → deterministic policy routing → human review where required → staff updates → admin dashboard).
 
 Future campus departments (hostel, library, transport, events, assets, preventive maintenance, multi-campus) are explicitly out of scope for this MVP.
 
-## Architecture Overview (Batch 1 Foundation)
+## Current Foundation Status (Honest Baseline)
 
-- **Frontend (`client/`):** React 19, Vite, React Router, Tailwind CSS v4 (zero secrets or DB credentials in browser code).
-- **Backend (`server/`):** Node.js, Express 5, TypeScript, Zod validation, `helmet`, strict CORS, rate-limited `/api/auth`, server-verified JWT (`jose`), `bcryptjs`.
-- **Shared (`shared/`):** Canonical request states, roles, and Zod contracts.
-- **Database (`supabase/migrations/`):** Local PostgreSQL 17 migration targeting isolated Supabase project `CampusFix` (`pgndlvqofguakgqjvsof`, `ap-northeast-1`). **Not applied to the hosted database in Batch 1.**
-  - **Security Note:** RLS is enabled and closed to `anon`/`authenticated` on all exposed `public` tables. If the Express backend connects using `SUPABASE_SECRET_KEY` (which bypasses RLS), Express enforces every actor, role, ownership, queue-scope, and workflow-transition check in server middleware and repository logic.
-- **AI & Agent Layer (`server/src/ai/` & `server/src/agent/`):** `@google/genai` (Interactions API with `response_format` JSON schema + independent Zod validation) and embedded `@langchain/langgraph` (`StateGraph`).
+- **Authentication store:** Currently **in-memory only** (`InMemoryAuthStore` in `server/src/auth/store.ts`). Users reset on server restart, and **database persistence is not yet implemented**.
+- **PostgreSQL (`pg`):** `pg.Pool` is configured and ready (`server/src/db/pool.ts`) with bounded pool sizing (`PG_POOL_MAX`, default `5`) and TLS certificate verification (`rejectUnauthorized: true` on non-local hosts). `/api/health` distinguishes `not_configured`, `connected` (`SELECT 1`), and `unavailable`, and explicitly reports `persistenceImplemented: false`.
+- **Database migration:** `supabase/migrations/20261208045913_initial_campusfix_schema.sql` is **local only and has not been applied** to the hosted Supabase project (`pgndlvqofguakgqjvsof`).
+- **AI & Agent Layer:** `server/src/ai/geminiAdapter.ts` (`@google/genai` Interactions API + Zod) and `server/src/agent/foundationGraph.ts` (2-node LangGraph.js `StateGraph`) are foundation modules only; full workflow execution and live Gemini verification are deferred to Batch 2.
 
 ```text
-[Browser: React + Vite]
-        |  (HTTPS + Bearer JWT)
+[Browser: React 19 + Vite 8 + Tailwind v4]
+        |  (Bearer JWT; zero secrets in client)
         v
-[Express API + Zod + jose + bcryptjs]
-   |-- GET /api/health
-   |-- POST /api/auth/login & GET /api/auth/me
-   |-- [LangGraph.js Bounded StateGraph] ---> [@google/genai Interactions API]
-   |                                                (JSON Schema + Zod validation)
-   v
-[Isolated Supabase PostgreSQL 17 (Pending Review & Remote Apply)]
+[Express 5 + Zod + jose + bcryptjs]
+   |-- GET /api/health  (distinguishes configured vs SELECT 1 connected vs unavailable)
+   |-- POST /api/auth/login & GET /api/auth/me  (InMemoryAuthStore in Batch 1)
+   |-- [LangGraph.js Foundation StateGraph] ---> [@google/genai Interactions API]
+   |
+   v  (pg.Pool via DATABASE_URL — persistence & queries wired in Batch 2)
+[Isolated Supabase PostgreSQL 17 (Migration Local Only — Not Yet Applied)]
 ```
+
+## Database Connection Setup (For Next Milestone)
+
+CampusFix uses the Node.js `pg` driver with `pg.Pool` (server-side only), **not** the Supabase Data REST API (`anon`/`authenticated` Data API access is closed via RLS and `REVOKE ALL`).
+
+1. **Local Windows / persistent Express development (IPv4-compatible):**
+   Copy the exact **Session pooler** URI from **Supabase Dashboard → CampusFix (`pgndlvqofguakgqjvsof`) → Connect → Session pooler**. Never invent the pooler hostname, username, or password.
+2. **Production hosting:** Verify the hosting platform's network (IPv6 vs. IPv4, long-lived server vs. serverless) before choosing Direct IPv6, Session pooler (`5432`), or Transaction pooler (`6543`).
+3. **Secrets safety:** Enter `DATABASE_URL`, `GEMINI_API_KEY`, `JWT_SECRET`, and optional `DEMO_SEED_PASSWORD` only in your local gitignored `.env` file (copied from `.env.example`). Never commit `.env`, print secrets, or expose them in `VITE_*` variables.
 
 ## Local Setup
 
@@ -36,33 +43,22 @@ Future campus departments (hostel, library, transport, events, assets, preventiv
    ```bash
    npm install
    ```
-2. Copy `.env.example` to `.env` locally and fill in your own secrets:
+2. Copy `.env.example` to `.env` locally (do not commit `.env`):
    ```bash
    cp .env.example .env
    ```
-   Required/supported variables in `.env` (never commit `.env` or share secret values):
-   - `NODE_ENV` (`development` | `test` | `production`)
-   - `PORT` (default `4000`)
-   - `CORS_ORIGIN` (default `http://localhost:5173`)
+   Supported variables:
+   - `NODE_ENV` (`development` | `test` | `production`), `PORT` (default `4000`), `CORS_ORIGIN` (default `http://localhost:5173`)
    - `JWT_SECRET` (random string, minimum 32 characters)
-   - `GEMINI_API_KEY` (backend-only; synthetic data only on Free tier)
-   - `GEMINI_MODEL` (default `gemini-3.8-flash`)
-   - `SUPABASE_URL` & `SUPABASE_SECRET_KEY` (backend-only)
-   - `DEMO_SEED_PASSWORD` (optional local-only password for `@campusfix.demo` synthetic users; refused in `production`)
+   - `DEMO_SEED_PASSWORD` (optional local-only password for synthetic `@campusfix.demo` accounts; refused in `production`)
+   - `GEMINI_API_KEY` (backend-only; synthetic data only on Free tier), `GEMINI_MODEL` (default `gemini-3.8-flash`)
+   - `DATABASE_URL` (server-only `postgres://` or `postgresql://` URI), `PG_POOL_MAX` (default `5`, max `10`)
    - `VITE_API_BASE_URL` (optional public API base URL; leave empty locally to use Vite `/api` proxy)
 
 ## Scripts
 
-Run from the repository root:
-
-- `npm run dev` — start both Express API (`:4000`) and Vite client (`:5173`)
+- `npm run dev` — start Express API (`:4000`) and Vite client (`:5173`)
 - `npm run typecheck` — TypeScript check across `shared`, `server`, and `client`
 - `npm run lint` — ESLint across the repository
 - `npm test` — Vitest unit/integration tests (`server` + `client`)
 - `npm run build` — build `shared`, `server`, and `client`
-
-## Current Limitations & Next Batch (Batch 2)
-
-- Database migration `supabase/migrations/20261208045913_initial_campusfix_schema.sql` has **not** been applied to the hosted Supabase database.
-- Full ticket CRUD, LangGraph + Gemini classification/policy routing, human approval queue, staff updates, and DB-derived admin metrics are deferred to **Batch 2** after Batch 1 review and remote migration approval.
-- Live Gemini API smoke test is `NOT RUN` in Batch 1 (mocked in automated tests; local `.env` secrets not configured).

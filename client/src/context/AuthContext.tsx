@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -22,9 +23,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState<boolean>(() => Boolean(token));
   const [error, setError] = useState<string | null>(null);
+  const skipNextVerifyTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!token) {
+      return;
+    }
+    if (skipNextVerifyTokenRef.current === token) {
+      skipNextVerifyTokenRef.current = null;
       return;
     }
 
@@ -59,6 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setError(null);
     try {
       const result = await loginWithPassword(credentials);
+      skipNextVerifyTokenRef.current = result.token;
       try {
         window.sessionStorage.setItem(TOKEN_STORAGE_KEY, result.token);
       } catch {
@@ -77,6 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    skipNextVerifyTokenRef.current = null;
     try {
       window.sessionStorage.removeItem(TOKEN_STORAGE_KEY);
     } catch {

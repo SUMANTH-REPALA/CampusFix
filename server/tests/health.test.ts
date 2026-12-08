@@ -2,9 +2,13 @@ import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { parseEnv } from "../src/config/env.js";
+import {
+  createDatabaseHealthChecker,
+  createDatabasePool,
+} from "../src/db/pool.js";
 
 describe("GET /api/health", () => {
-  it("returns service health status without exposing secrets", async () => {
+  it("reports not_configured when DATABASE_URL is absent without leaking secrets", async () => {
     const secretSentinel = "super-secret-value-never-returned";
     const config = parseEnv({
       NODE_ENV: "test",
@@ -12,8 +16,6 @@ describe("GET /api/health", () => {
       CORS_ORIGIN: "http://localhost:5173",
       JWT_SECRET: "test-only-jwt-secret-that-is-at-least-32-chars",
       GEMINI_API_KEY: secretSentinel,
-      SUPABASE_URL: "https://pgndlvqofguakgqjvsof.supabase.co",
-      SUPABASE_SECRET_KEY: secretSentinel,
     });
 
     const app = createApp(config);
@@ -23,13 +25,62 @@ describe("GET /api/health", () => {
     expect(res.body.ok).toBe(true);
     expect(res.body.service).toBe("campusfix-api");
     expect(res.body.database).toEqual({
-      configured: true,
+      configured: false,
+      connected: false,
+      status: "not_configured",
       engine: "postgresql",
+      persistenceImplemented: false,
     });
     expect(res.body.ai).toEqual({
       configured: true,
       model: "gemini-3.8-flash",
     });
     expect(JSON.stringify(res.body)).not.toContain(secretSentinel);
+  });
+
+  it("distinguishes configured+connected from configured+unavailable and enforces TLS on remote pools", async () => {
+    const secretPassword = "db-secret-password-sentinel";
+    const config = parseEnv({
+      NODE_ENV: "test",
+      PORT: "4000",
+      CORS_ORIGIN: "http://localhost:5173",
+      JWT_SECRET: "test-only-jwt-secret-that-is-at-least-32-chars",
+      DATABASE_URL: `postgresql://postgres:${secretPassword}@db.example.supabase.co:5432/postgres`,
+    });
+
+    const pool = createDatabasePool(config);
+    expect(pool).not.toBeNull();
+    expect(pool?.options.max).toBe(5);
+    expect(pool?.options.ssl).toEqual({ rejectUnauthorized: true });
+    await pool?.end();
+
+    const connectedApp = createApp(config, {
+      dbHealthChecker: async () => ({
+        configured: true,
+        connected: true,
+        status: "connected",
+        engine: "postgresql",
+        persistenceImplemented: false,
+      }),
+    });
+    const connectedRes = await request(connectedApp).get("/api/health");
+    expect(connectedRes.status).toBe(200);
+    expect(connectedRes.body.ok).toBe(true);
+    expect(connectedRes.body.database.status).toBe("connected");
+
+    const unavailableApp = createApp(config, {
+      dbHealthChecker: createDatabaseHealthChecker({
+        query: async () => {
+          throw new Error(`connection refused for ${secretPassword}`);
+        },
+      } as never),
+    });
+    const unavailableRes = await request(unavailableApp).get("/api/health");
+    expect(unavailableRes.status).toBe(200);
+    expect(unavailableRes.body.ok).toBe(false);
+    expect(unavailableRes.body.database.configured).toBe(true);
+    expect(unavailableRes.body.database.connected).toBe(false);
+    expect(unavailableRes.body.database.status).toBe("unavailable");
+    expect(JSON.stringify(unavailableRes.body)).not.toContain(secretPassword);
   });
 });
