@@ -25,17 +25,24 @@ export async function applyLocalMigrationIfEmpty(
     );
   }
 
-  const check = await pool.query<{ count: string }>(
-    `SELECT count(*)::text AS count
-     FROM pg_tables
-     WHERE schemaname = 'public'`
-  );
-  const tableCount = Number(check.rows[0]?.count ?? "0");
-  if (tableCount > 0) {
-    return { applied: false };
-  }
+  const lockClient = await pool.connect();
+  await lockClient.query("SELECT pg_advisory_lock(72491002)");
+  try {
+    const check = await lockClient.query<{ count: string }>(
+      `SELECT count(*)::text AS count
+       FROM pg_tables
+       WHERE schemaname = 'public'`
+    );
+    const tableCount = Number(check.rows[0]?.count ?? "0");
+    if (tableCount > 0) {
+      return { applied: false };
+    }
 
-  const sql = await fs.readFile(migrationPath, "utf8");
-  await pool.query(sql);
-  return { applied: true };
+    const sql = await fs.readFile(migrationPath, "utf8");
+    await lockClient.query(sql);
+    return { applied: true };
+  } finally {
+    await lockClient.query("SELECT pg_advisory_unlock(72491002)");
+    lockClient.release();
+  }
 }

@@ -94,45 +94,51 @@ export async function seedCampusFixLocalDatabase(
     const reqRepo = new PostgresRequestRepository(pool);
     const agentRepo = new PostgresAgentRepository(pool);
 
-    const itPolicy = await policyRepo.getByCategory("IT_NETWORK");
     const elecPolicy = await policyRepo.getByCategory("ELECTRICAL");
+    const itPolicy = await policyRepo.getByCategory("IT_NETWORK");
+    const plumbPolicy = await policyRepo.getByCategory("PLUMBING");
 
-    // 1. Synthetic escalated high-risk sample
+    const requester1 = SYNTHETIC_POSTGRES_USERS[0]!;
+    const requester2 = SYNTHETIC_POSTGRES_USERS[1]!;
+    const electricalTech = SYNTHETIC_POSTGRES_USERS[2]!;
+    const adminActor = SYNTHETIC_POSTGRES_USERS[4]!;
+
+    // 1. Electrical escalation awaiting review (visible to User 1, Electrical Staff & Admin)
     const r1 = await reqRepo.createRequestWithAudit({
-      requesterId: SYNTHETIC_POSTGRES_USERS[0]!.id,
+      requesterId: requester1.id,
       requesterRole: "requester",
-      title: "[DEMO] Sparking electrical breaker panel in Block A",
+      title: "Hallway light flickering outside Room 204",
       description:
-        "Synthetic demo request: Intermittent sparking and burning smell near Block A ground-floor electrical distribution panel.",
-      building: "Academic Block A",
-      locationDetail: "Ground floor hallway",
+        "Overhead fluorescent light flickers continuously and emits a faint buzz near the stairwell.",
+      building: "Science Hall",
+      locationDetail: "Floor 2 Corridor",
       categoryHint: "ELECTRICAL",
-      urgencyHint: "CRITICAL",
+      urgencyHint: "HIGH",
     });
     const r1Routed = await reqRepo.assignOrEscalateInTransaction({
       requestId: r1.id,
       normalizedCategory: "ELECTRICAL",
-      priority: "CRITICAL",
+      priority: "HIGH",
       nextState: "needs_human_review",
       assignedQueue: elecPolicy?.queueName ?? "facilities-electrical",
-      aiSummary: "Sparking electrical panel reported in Academic Block A.",
-      aiConfidence: 0.92,
-      aiRationale: "Safety keywords detected: sparking, burning smell.",
+      aiSummary: "Flickering hallway light with electrical buzz in Science Hall.",
+      aiConfidence: 0.71,
+      aiRationale: "Potential ballast or wiring fault flagged for staff review.",
       missingInfo: [],
       requiresHumanReview: true,
-      emergencyFlagged: true,
-      reason: "Deterministic safety policy flagged life-safety keywords for human review",
+      emergencyFlagged: false,
+      reason: "Escalated for technician safety verification before dispatch",
     });
     const exec1 = await agentRepo.createExecution({
       requestId: r1Routed.id,
-      graphName: "campusfix_workflow",
+      graphName: "campusfix_service_triage_v1",
       planSteps: [
-        "Validate intake payload",
-        "Classify request with schema-validated AI output",
-        "Look up service policy & safety keywords",
-        "Create persisted request and route/escalate",
+        "Validate request intake details",
+        "Categorize issue and assess urgency",
+        "Check campus service policy thresholds",
+        "Hold for staff review",
       ],
-      modelId: "synthetic-demo-seed",
+      modelId: "policy-baseline",
     });
     await agentRepo.appendToolTrace({
       executionId: exec1,
@@ -141,8 +147,8 @@ export async function seedCampusFixLocalDatabase(
       toolName: "lookup_service_policy",
       sanitizedInputSummary: { category: "ELECTRICAL" },
       observedResultSummary: {
-        queueName: "facilities-electrical",
-        safetyTriggered: true,
+        queueName: elecPolicy?.queueName ?? "facilities-electrical",
+        slaTargetHours: elecPolicy?.slaTargetHours ?? 12,
       },
       status: "success",
       durationMs: 4,
@@ -155,10 +161,10 @@ export async function seedCampusFixLocalDatabase(
       sanitizedInputSummary: { requestId: r1Routed.id },
       observedResultSummary: {
         state: "needs_human_review",
-        emergencyFlagged: true,
+        assignedQueue: elecPolicy?.queueName ?? "facilities-electrical",
       },
       status: "success",
-      durationMs: 6,
+      durationMs: 5,
     });
     await agentRepo.completeExecution({
       executionId: exec1,
@@ -167,78 +173,180 @@ export async function seedCampusFixLocalDatabase(
       errorSummary: null,
     });
 
-    // 2. Synthetic routine assigned IT sample
+    // 2. Electrical remaining queued ticket ready to start
     const r2 = await reqRepo.createRequestWithAudit({
-      requesterId: SYNTHETIC_POSTGRES_USERS[0]!.id,
+      requesterId: requester1.id,
       requesterRole: "requester",
-      title: "[DEMO] Wi-Fi access point offline in Lecture Hall 2B",
+      title: "Power outlet dead at lab bench",
       description:
-        "Synthetic demo request: Campus Wi-Fi SSID is unreachable inside Lecture Hall 2B since 09:00.",
-      building: "Academic Block B",
-      locationDetail: "Lecture Hall 2B",
-      categoryHint: "IT_NETWORK",
+        "Twin wall sockets along the north lab bench have no power after breaker check.",
+      building: "Science Hall",
+      locationDetail: "Chemistry Lab 108",
+      categoryHint: "ELECTRICAL",
       urgencyHint: "MEDIUM",
     });
     await reqRepo.assignOrEscalateInTransaction({
       requestId: r2.id,
-      normalizedCategory: "IT_NETWORK",
+      normalizedCategory: "ELECTRICAL",
       priority: "MEDIUM",
       nextState: "assigned",
-      assignedQueue: itPolicy?.queueName ?? "campus-it-network",
-      aiSummary: "Wi-Fi connectivity outage in Lecture Hall 2B.",
-      aiConfidence: 0.91,
-      aiRationale: "Clear network issue with room location and routine priority.",
+      assignedQueue: elecPolicy?.queueName ?? "facilities-electrical",
+      aiSummary: "Unpowered wall outlet in Chemistry Lab 108.",
+      aiConfidence: 0.92,
+      aiRationale: "Clear electrical repair with room number.",
       missingInfo: [],
       requiresHumanReview: false,
       emergencyFlagged: false,
-      reason: "Auto-routed routine IT_NETWORK ticket to campus-it-network",
+      reason: "Assigned to Electrical Team",
     });
 
-    // 3. Synthetic resolved sample
+    // 3. Electrical active work in progress
     const r3 = await reqRepo.createRequestWithAudit({
-      requesterId: SYNTHETIC_POSTGRES_USERS[1]!.id,
+      requesterId: requester1.id,
       requesterRole: "requester",
-      title: "[DEMO] Projector HDMI cable damaged in Seminar Room 1",
+      title: "Loose wall switch plate near west exit",
       description:
-        "Synthetic demo request: Seminar Room 1 podium HDMI connector is bent and needs replacement.",
-      building: "Admin & Seminar Wing",
-      locationDetail: "Seminar Room 1",
-      categoryHint: "IT_HARDWARE",
+        "Light switch housing is cracked and shifts when pressed.",
+      building: "Engineering Annex",
+      locationDetail: "Ground Floor West Exit",
+      categoryHint: "ELECTRICAL",
       urgencyHint: "LOW",
     });
     await reqRepo.assignOrEscalateInTransaction({
       requestId: r3.id,
-      normalizedCategory: "IT_HARDWARE",
+      normalizedCategory: "ELECTRICAL",
       priority: "LOW",
       nextState: "assigned",
-      assignedQueue: "campus-it-hardware",
-      aiSummary: "Damaged HDMI cable on Seminar Room 1 podium.",
-      aiConfidence: 0.89,
-      aiRationale: "Hardware replacement request with clear room details.",
+      assignedQueue: elecPolicy?.queueName ?? "facilities-electrical",
+      aiSummary: "Damaged light switch cover at Engineering Annex exit.",
+      aiConfidence: 0.9,
+      aiRationale: "Routine electrical hardware replacement.",
       missingInfo: [],
       requiresHumanReview: false,
       emergencyFlagged: false,
-      reason: "Auto-routed routine IT_HARDWARE ticket to campus-it-hardware",
+      reason: "Assigned to Electrical Team",
     });
     await reqRepo.updateStateWithAudit({
       requestId: r3.id,
-      actor: {
-        ...SYNTHETIC_POSTGRES_USERS[4]!,
-      },
+      actor: electricalTech,
       nextState: "in_progress",
-      reason: "Technician dispatched to inspect Seminar Room 1 podium",
-    });
-    await reqRepo.updateStateWithAudit({
-      requestId: r3.id,
-      actor: {
-        ...SYNTHETIC_POSTGRES_USERS[4]!,
-      },
-      nextState: "resolved",
-      resolutionNotes: "Replaced HDMI cable and verified projector display.",
-      reason: "Hardware repaired and verified",
+      reason: "Technician picked up replacement faceplate",
     });
 
-    return { usersSeeded: SYNTHETIC_POSTGRES_USERS.length, requestsSeeded: 3 };
+    // 4. Electrical resolved awaiting user confirmation (shows in Worked & Cleared + User Action Needed)
+    const r4 = await reqRepo.createRequestWithAudit({
+      requesterId: requester1.id,
+      requesterRole: "requester",
+      title: "Dim stairwell reading lamp on Mezzanine",
+      description:
+        "Corner study desk lamp flickered and stopped turning on.",
+      building: "Main Library",
+      locationDetail: "Mezzanine Quiet Zone",
+      categoryHint: "ELECTRICAL",
+      urgencyHint: "LOW",
+    });
+    await reqRepo.assignOrEscalateInTransaction({
+      requestId: r4.id,
+      normalizedCategory: "ELECTRICAL",
+      priority: "LOW",
+      nextState: "assigned",
+      assignedQueue: elecPolicy?.queueName ?? "facilities-electrical",
+      aiSummary: "Desk lamp failure in Main Library Mezzanine.",
+      aiConfidence: 0.89,
+      aiRationale: "Clear lighting repair request.",
+      missingInfo: [],
+      requiresHumanReview: false,
+      emergencyFlagged: false,
+      reason: "Assigned to Electrical Team",
+    });
+    await reqRepo.updateStateWithAudit({
+      requestId: r4.id,
+      actor: electricalTech,
+      nextState: "in_progress",
+      reason: "Inspecting Mezzanine study desk lighting",
+    });
+    await reqRepo.updateStateWithAudit({
+      requestId: r4.id,
+      actor: electricalTech,
+      nextState: "resolved",
+      resolutionNotes: "Installed new LED bulb and tested dimmer switch.",
+      reason: "Replaced faulty bulb and verified operation",
+    });
+
+    // 5. IT Network open issue
+    const r5 = await reqRepo.createRequestWithAudit({
+      requesterId: requester1.id,
+      requesterRole: "requester",
+      title: "Classroom Wi-Fi drops during morning lectures",
+      description:
+        "Students lose wireless connection every 15 minutes near the back projector row.",
+      building: "Academic Block B",
+      locationDetail: "Lecture Hall 201",
+      categoryHint: "IT_NETWORK",
+      urgencyHint: "HIGH",
+    });
+    await reqRepo.assignOrEscalateInTransaction({
+      requestId: r5.id,
+      normalizedCategory: "IT_NETWORK",
+      priority: "HIGH",
+      nextState: "assigned",
+      assignedQueue: itPolicy?.queueName ?? "campus-it-network",
+      aiSummary: "Intermittent Wi-Fi dropouts in Lecture Hall 201.",
+      aiConfidence: 0.94,
+      aiRationale: "Specific lecture hall and recurring network symptom provided.",
+      missingInfo: [],
+      requiresHumanReview: false,
+      emergencyFlagged: false,
+      reason: "Assigned to IT Network Team",
+    });
+
+    // 6. Plumbing closed ticket (clean historical completion)
+    const r6 = await reqRepo.createRequestWithAudit({
+      requesterId: requester2.id,
+      requesterRole: "requester",
+      title: "Restroom sink faucet leaking steadily",
+      description:
+        "Cold water tap continues dripping after being shut completely.",
+      building: "Student Union",
+      locationDetail: "First Floor Washroom",
+      categoryHint: "PLUMBING",
+      urgencyHint: "MEDIUM",
+    });
+    await reqRepo.assignOrEscalateInTransaction({
+      requestId: r6.id,
+      normalizedCategory: "PLUMBING",
+      priority: "MEDIUM",
+      nextState: "assigned",
+      assignedQueue: plumbPolicy?.queueName ?? "facilities-plumbing",
+      aiSummary: "Dripping sink faucet in Student Union washroom.",
+      aiConfidence: 0.93,
+      aiRationale: "Standard plumbing repair with room location.",
+      missingInfo: [],
+      requiresHumanReview: false,
+      emergencyFlagged: false,
+      reason: "Assigned to Plumbing Team",
+    });
+    await reqRepo.updateStateWithAudit({
+      requestId: r6.id,
+      actor: adminActor,
+      nextState: "in_progress",
+      reason: "Plumber dispatched with replacement cartridge",
+    });
+    await reqRepo.updateStateWithAudit({
+      requestId: r6.id,
+      actor: adminActor,
+      nextState: "resolved",
+      resolutionNotes: "Replaced worn valve washer and checked seal.",
+      reason: "Faucet leak stopped",
+    });
+    await reqRepo.updateStateWithAudit({
+      requestId: r6.id,
+      actor: requester2,
+      nextState: "closed",
+      reason: "Confirmed fixed by requester",
+    });
+
+    return { usersSeeded: SYNTHETIC_POSTGRES_USERS.length, requestsSeeded: 6 };
   } finally {
     await lockClient.query("SELECT pg_advisory_unlock(72491001)");
     lockClient.release();

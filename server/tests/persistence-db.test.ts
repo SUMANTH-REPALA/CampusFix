@@ -13,8 +13,8 @@ import { seedCampusFixLocalDatabase } from "../src/db/seed.js";
 import { createApp } from "../src/app.js";
 
 const TEST_DB_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55432/postgres";
+  process.env.TEST_DATABASE_URL ??
+  "postgresql://postgres:postgres@127.0.0.1:55432/campusfix_test";
 
 const TEST_JWT_SECRET = "test-only-campusfix-persistence-secret-0123456789";
 const TEST_DEMO_PASSWORD = "CampusFix-Demo-Pass!2026";

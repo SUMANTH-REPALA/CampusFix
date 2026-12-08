@@ -60,6 +60,66 @@ export const SERVICE_CATALOG: readonly ServiceCatalogEntry[] = [
   },
 ];
 
+export const CATEGORY_QUICK_TIPS: Readonly<
+  Record<Exclude<ServiceCategory, "UNKNOWN">, string>
+> = {
+  IT_NETWORK:
+    "Quick check: toggle Wi-Fi off and on once, or verify your device isn't on a guest/hotspot network.",
+  ELECTRICAL:
+    "Safety first: avoid touching wet switches, loose outlets, or warm breaker panels.",
+  PLUMBING:
+    "If water is actively overflowing onto electrical outlets, contact campus security right away.",
+  HVAC:
+    "Note whether adjacent rooms share the same temperature issue to speed up inspection.",
+  IT_HARDWARE:
+    "Mention projector model or podium input (HDMI / USB-C) if reporting classroom AV.",
+  FACILITIES_GENERAL:
+    "Include door number or closest landmark so technicians locate the fixture quickly.",
+};
+
+export const STAFF_REPAIR_TAGS: readonly string[] = [
+  "Replaced faulty part",
+  "Reset and tested",
+  "Adjusted / tightened fixture",
+  "Cleared obstruction",
+  "Safety check completed",
+];
+
+export const USER_CLOSE_CHIPS: readonly string[] = [
+  "Fixed and working properly",
+  "Resolved cleanly, thank you",
+];
+
+export const USER_REOPEN_CHIPS: readonly string[] = [
+  "Same issue returned",
+  "Problem still persists",
+];
+
+export function formatUserStatusSummary(
+  state: RequestState,
+  assignedQueue: string | null | undefined
+): string {
+  const team = formatQueueLabel(assignedQueue);
+  switch (state) {
+    case "submitted":
+      return "Received and queued for routing.";
+    case "needs_clarification":
+      return "More location or problem details are needed before dispatch.";
+    case "needs_human_review":
+      return "Under supervisor review before assigning a technician.";
+    case "assigned":
+      return `Assigned to ${team}. Awaiting technician pickup.`;
+    case "in_progress":
+      return `${team} is actively working on this request.`;
+    case "resolved":
+      return "Technician marked this fixed. Confirm below or reopen if needed.";
+    case "closed":
+      return "Completed and closed.";
+    case "reopened":
+      return "Reopened for follow-up inspection.";
+  }
+}
+
 export const STATE_LABELS: Record<RequestState, string> = {
   submitted: "Submitted",
   needs_clarification: "Needs Clarification",

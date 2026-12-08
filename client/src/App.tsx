@@ -6,6 +6,7 @@ import { useAuth } from "./context/useAuth";
 import { LoginPage } from "./pages/LoginPage";
 import { WorkspaceHomePage } from "./pages/WorkspaceHomePage";
 import { RequestsPage } from "./pages/RequestsPage";
+import { StaffOverviewPage } from "./pages/StaffOverviewPage";
 import { StaffQueuePage } from "./pages/StaffQueuePage";
 import { AdminDashboardPage } from "./pages/AdminDashboardPage";
 
@@ -15,6 +16,17 @@ function LoginRedirectWrapper() {
     return <Navigate to="/" replace />;
   }
   return <LoginPage />;
+}
+
+function RoleHomePage() {
+  const { user } = useAuth();
+  if (user?.role === "staff") {
+    return <StaffOverviewPage />;
+  }
+  if (user?.role === "admin") {
+    return <AdminDashboardPage />;
+  }
+  return <WorkspaceHomePage sectionTitle="Campus Help Desk" />;
 }
 
 export function App() {
@@ -28,14 +40,14 @@ export function App() {
               path="/"
               element={
                 <ProtectedRoute>
-                  <WorkspaceHomePage sectionTitle="CampusFix Operations Overview" />
+                  <RoleHomePage />
                 </ProtectedRoute>
               }
             />
             <Route
               path="/requests"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute allowedRoles={["requester"]}>
                   <RequestsPage />
                 </ProtectedRoute>
               }

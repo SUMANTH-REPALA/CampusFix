@@ -3,10 +3,9 @@ import { useNavigate } from "react-router-dom";
 import type { RequestRecord } from "@campusfix/shared";
 import { useAuth } from "../context/useAuth";
 import { fetchRequests } from "../lib/api";
-import { formatCategoryLabel } from "../lib/formatters";
+import { formatCategoryLabel, formatRelativeAge } from "../lib/formatters";
 import {
   ArrowRightIcon,
-  ChartBarIcon,
   CloseIcon,
   InboxIcon,
   OverviewIcon,
@@ -51,48 +50,66 @@ export function CommandPalette({
   }, [token]);
 
   const actions = useMemo(() => {
-    const list = [
-      {
-        id: "new-request",
-        label: "Report a New Issue",
-        hint: "Action",
-        icon: PlusIcon,
-        onSelect: () => navigate("/requests?new=1"),
-      },
-      {
-        id: "nav-home",
-        label: "Service Desk",
-        hint: "Page",
-        icon: OverviewIcon,
-        onSelect: () => navigate("/"),
-      },
-      {
-        id: "nav-requests",
-        label: "My Requests",
-        hint: "Page",
-        icon: InboxIcon,
-        onSelect: () => navigate("/requests"),
-      },
-    ];
+    const list = [];
 
-    if (user?.role === "staff" || user?.role === "admin") {
-      list.push({
-        id: "nav-staff",
-        label: "Staff Queue",
-        hint: "Page",
-        icon: QueueIcon,
-        onSelect: () => navigate("/staff"),
-      });
-    }
-
-    if (user?.role === "admin") {
-      list.push({
-        id: "nav-admin",
-        label: "Operations Dashboard",
-        hint: "Page",
-        icon: ChartBarIcon,
-        onSelect: () => navigate("/admin"),
-      });
+    if (user?.role === "requester") {
+      list.push(
+        {
+          id: "new-request",
+          label: "Report a New Issue",
+          hint: "Action",
+          icon: PlusIcon,
+          onSelect: () => navigate("/requests?new=1"),
+        },
+        {
+          id: "nav-home",
+          label: "Help Desk",
+          hint: "Page",
+          icon: OverviewIcon,
+          onSelect: () => navigate("/"),
+        },
+        {
+          id: "nav-requests",
+          label: "My Requests",
+          hint: "Page",
+          icon: InboxIcon,
+          onSelect: () => navigate("/requests"),
+        }
+      );
+    } else if (user?.role === "staff") {
+      list.push(
+        {
+          id: "nav-home",
+          label: "Work Overview",
+          hint: "Page",
+          icon: OverviewIcon,
+          onSelect: () => navigate("/"),
+        },
+        {
+          id: "nav-staff",
+          label: "Work Queue",
+          hint: "Page",
+          icon: QueueIcon,
+          onSelect: () => navigate("/staff"),
+        }
+      );
+    } else if (user?.role === "admin") {
+      list.push(
+        {
+          id: "nav-home",
+          label: "Operations Dashboard",
+          hint: "Page",
+          icon: OverviewIcon,
+          onSelect: () => navigate("/"),
+        },
+        {
+          id: "nav-staff",
+          label: "Escalation Queue",
+          hint: "Page",
+          icon: QueueIcon,
+          onSelect: () => navigate("/staff"),
+        }
+      );
     }
 
     list.push({
@@ -227,9 +244,8 @@ export function CommandPalette({
                           <p className="truncate font-medium text-[var(--cf-text-primary)]">
                             {item.title}
                           </p>
-                          <p className="mt-0.5 truncate text-[11px] text-[var(--cf-text-muted)]">
-                            {item.building} &bull;{" "}
-                            {formatCategoryLabel(item.normalizedCategory)}
+                          <p className="mt-0.5 text-[11px] text-[var(--cf-text-muted)] tabular-nums">
+                            {formatRelativeAge(item.createdAt)}
                           </p>
                         </div>
                         <RequestStateBadge state={item.state} />

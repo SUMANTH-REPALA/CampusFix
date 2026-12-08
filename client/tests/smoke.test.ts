@@ -15,6 +15,8 @@ import {
   formatStateLabel,
   formatSummaryChips,
   formatToolLabel,
+  formatUserStatusSummary,
+  humanizeSystemText,
   PRIORITY_WEIGHT,
   SERVICE_CATALOG,
 } from "../src/lib/formatters";
@@ -107,5 +109,12 @@ describe("Client API & shared contract smoke test", () => {
       label: "Completed",
       tone: "done",
     });
+
+    expect(
+      formatUserStatusSummary("assigned", "facilities-electrical")
+    ).toBe("Assigned to Electrical Team. Awaiting technician pickup.");
+    expect(
+      humanizeSystemText("Auto-routed routine IT_NETWORK to campus-it-network")
+    ).toBe("Auto-routed routine IT Network & Wi-Fi to IT Network Team");
   });
 });

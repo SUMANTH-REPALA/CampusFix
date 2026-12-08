@@ -3,14 +3,9 @@ import { Link } from "react-router-dom";
 import type { RequestRecord, ServiceCategory } from "@campusfix/shared";
 import { useAuth } from "../context/useAuth";
 import { fetchRequests } from "../lib/api";
-import {
-  formatCategoryLabel,
-  formatRelativeAge,
-  SERVICE_CATALOG,
-} from "../lib/formatters";
+import { formatRelativeAge, SERVICE_CATALOG } from "../lib/formatters";
 import {
   BuildingIcon,
-  ChartBarIcon,
   ElectricalIcon,
   HardwareIcon,
   HvacIcon,
@@ -18,10 +13,13 @@ import {
   NetworkIcon,
   PlumbingIcon,
   PlusIcon,
-  QueueIcon,
   ShieldAlertIcon,
 } from "../components/Icons";
-import { PriorityBadge, RequestStateBadge, SlaBadge } from "../components/StatusBadge";
+import {
+  PriorityBadge,
+  RequestStateBadge,
+  SlaBadge,
+} from "../components/StatusBadge";
 import { CardSkeleton, EmptyState } from "../components/EmptyState";
 
 interface WorkspaceHomePageProps {
@@ -63,20 +61,15 @@ export function WorkspaceHomePage({ sectionTitle }: WorkspaceHomePageProps) {
     };
   }, [token]);
 
-  const isStaffOrAdmin = user?.role === "staff" || user?.role === "admin";
-
-  const needsAttention = tickets.filter((t) => {
-    if (isStaffOrAdmin) {
-      return t.state === "needs_human_review" || t.state === "assigned";
-    }
-    return t.state === "needs_clarification" || t.state === "resolved";
-  });
+  const needsAttention = tickets.filter(
+    (t) => t.state === "needs_clarification" || t.state === "resolved"
+  );
 
   const recentList = tickets.slice(0, 5);
 
   return (
     <div className="space-y-6">
-      {/* Compact Frosted Workspace Header */}
+      {/* Compact User Greeting */}
       <section className="cf-glass rounded-[var(--cf-radius-lg)] p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -90,92 +83,63 @@ export function WorkspaceHomePage({ sectionTitle }: WorkspaceHomePageProps) {
             )}
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            <Link
-              to="/requests?new=1"
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[var(--cf-brand-primary-hover)]"
-            >
-              <PlusIcon className="h-4 w-4 shrink-0" />
-              <span className="whitespace-nowrap">New Request</span>
-            </Link>
-            {isStaffOrAdmin && (
-              <Link
-                to="/staff"
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white/80 px-4 py-2 text-xs font-semibold text-[var(--cf-text-primary)] transition hover:bg-white"
-              >
-                <QueueIcon className="h-4 w-4 shrink-0" />
-                <span className="whitespace-nowrap">Staff Queue</span>
-              </Link>
-            )}
-            {user?.role === "admin" && (
-              <Link
-                to="/admin"
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white/80 px-4 py-2 text-xs font-semibold text-[var(--cf-text-primary)] transition hover:bg-white"
-              >
-                <ChartBarIcon className="h-4 w-4 shrink-0" />
-                <span className="whitespace-nowrap">Operations</span>
-              </Link>
-            )}
-          </div>
+          <Link
+            to="/requests?new=1"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[var(--cf-brand-primary-hover)]"
+          >
+            <PlusIcon className="h-4 w-4 shrink-0" />
+            <span className="whitespace-nowrap">New Request</span>
+          </Link>
         </div>
       </section>
 
-      {/* Needs Your Attention (hidden when empty) */}
+      {/* Action Needed (only shown when user must clarify or confirm fix) */}
       {!loading && needsAttention.length > 0 && (
         <section
-          aria-label="Items needing attention"
+          aria-label="Items needing your response"
           className="cf-glass rounded-[var(--cf-radius-lg)] border-[var(--cf-info-border)] p-5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <ShieldAlertIcon className="h-4 w-4 text-[var(--cf-brand-primary)]" />
               <h2 className="text-sm font-semibold text-[var(--cf-text-primary)]">
-                Needs Attention ({needsAttention.length})
+                Action Needed ({needsAttention.length})
               </h2>
             </div>
             <Link
-              to={isStaffOrAdmin ? "/staff" : "/requests"}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--cf-brand-primary)] hover:underline whitespace-nowrap"
+              to="/requests"
+              className="text-xs font-semibold text-[var(--cf-brand-primary)] hover:underline whitespace-nowrap"
             >
-              <span>View all</span>
+              View all
             </Link>
           </div>
 
           <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-            {needsAttention.slice(0, 4).map((item) => {
-              const targetPath = isStaffOrAdmin
-                ? `/staff?ticket=${item.id}`
-                : `/requests?ticket=${item.id}`;
-              return (
-                <Link
-                  key={item.id}
-                  to={targetPath}
-                  className="cf-glass-subtle flex flex-col justify-between rounded-[var(--cf-radius-md)] p-3.5 text-xs transition hover:border-[var(--cf-brand-primary)] hover:bg-white/85"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <p className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--cf-text-primary)]">
-                      {item.title}
-                    </p>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <PriorityBadge priority={item.priority} />
-                      <RequestStateBadge state={item.state} />
-                    </div>
+            {needsAttention.slice(0, 4).map((item) => (
+              <Link
+                key={item.id}
+                to={`/requests?ticket=${item.id}`}
+                className="cf-glass-subtle flex flex-col gap-2 rounded-[var(--cf-radius-md)] p-3.5 text-xs transition hover:border-[var(--cf-brand-primary)] hover:bg-white/85"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <p className="min-w-0 flex-1 text-sm font-medium text-[var(--cf-text-primary)]">
+                    {item.title}
+                  </p>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <PriorityBadge priority={item.priority} />
+                    <RequestStateBadge state={item.state} />
                   </div>
-                  <div className="mt-2 flex items-center gap-3 text-[11px] text-[var(--cf-text-muted)]">
-                    <span>{item.building}</span>
-                    <span>{formatCategoryLabel(item.normalizedCategory)}</span>
-                    <span className="ml-auto tabular-nums">
-                      {formatRelativeAge(item.createdAt)}
-                    </span>
-                  </div>
-                </Link>
-              );
-            })}
+                </div>
+                <p className="text-[11px] text-[var(--cf-text-muted)] tabular-nums">
+                  {formatRelativeAge(item.createdAt)}
+                </p>
+              </Link>
+            ))}
           </div>
         </section>
       )}
 
-      {/* Service Categories Launcher */}
+      {/* Report an Issue Categories */}
       <section aria-label="Service categories">
         <h2 className="text-base font-semibold text-[var(--cf-text-primary)]">
           Report an Issue
@@ -210,17 +174,17 @@ export function WorkspaceHomePage({ sectionTitle }: WorkspaceHomePageProps) {
         </div>
       </section>
 
-      {/* Recent Requests */}
+      {/* Minimal Recent Activity: ONLY Problem Name, Urgency, State, Time */}
       <section className="cf-glass rounded-[var(--cf-radius-lg)] p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <InboxIcon className="h-4 w-4 text-[var(--cf-text-muted)]" />
             <h2 className="text-base font-semibold text-[var(--cf-text-primary)]">
-              Recent Activity ({tickets.length})
+              Recent Activity
             </h2>
           </div>
           <Link
-            to={isStaffOrAdmin ? "/staff" : "/requests"}
+            to="/requests"
             className="text-xs font-semibold text-[var(--cf-brand-primary)] hover:underline whitespace-nowrap"
           >
             View all
@@ -235,7 +199,7 @@ export function WorkspaceHomePage({ sectionTitle }: WorkspaceHomePageProps) {
           <div className="mt-4">
             <EmptyState
               title="No requests yet"
-              description="Choose a category above to submit a maintenance or IT issue."
+              description="Choose a category above to submit an issue."
               action={
                 <Link
                   to="/requests?new=1"
@@ -249,41 +213,27 @@ export function WorkspaceHomePage({ sectionTitle }: WorkspaceHomePageProps) {
           </div>
         ) : (
           <ul className="mt-4 divide-y divide-[var(--cf-border-default)]">
-            {recentList.map((item) => {
-              const target = isStaffOrAdmin
-                ? `/staff?ticket=${item.id}`
-                : `/requests?ticket=${item.id}`;
-              return (
-                <li key={item.id}>
-                  <Link
-                    to={target}
-                    className="flex flex-col gap-2 rounded-[var(--cf-radius-md)] px-2.5 py-3 text-xs transition hover:bg-white/75 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-[var(--cf-text-primary)]">
-                        {item.title}
-                      </p>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-3 text-[11px] text-[var(--cf-text-muted)]">
-                        <span>
-                          {item.building}
-                          {item.locationDetail ? `, ${item.locationDetail}` : ""}
-                        </span>
-                        <span>
-                          {formatCategoryLabel(item.normalizedCategory)}
-                        </span>
-                        <span className="tabular-nums">
-                          {formatRelativeAge(item.createdAt)}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <PriorityBadge priority={item.priority} />
-                      <RequestStateBadge state={item.state} />
-                    </div>
-                  </Link>
-                </li>
-              );
-            })}
+            {recentList.map((item) => (
+              <li key={item.id}>
+                <Link
+                  to={`/requests?ticket=${item.id}`}
+                  className="flex flex-col gap-2 rounded-[var(--cf-radius-md)] px-2.5 py-3 text-xs transition hover:bg-white/75 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-[var(--cf-text-primary)]">
+                      {item.title}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[var(--cf-text-muted)] tabular-nums">
+                      {formatRelativeAge(item.createdAt)}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <PriorityBadge priority={item.priority} />
+                    <RequestStateBadge state={item.state} />
+                  </div>
+                </Link>
+              </li>
+            ))}
           </ul>
         )}
       </section>

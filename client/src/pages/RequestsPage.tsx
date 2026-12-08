@@ -24,70 +24,42 @@ import {
   submitRequesterAction,
 } from "../lib/api";
 import {
+  CATEGORY_QUICK_TIPS,
+  computeSlaStatus,
   formatCategoryLabel,
-  formatQueueLabel,
   formatRelativeAge,
+  formatStateLabel,
   formatTimestamp,
+  formatUserStatusSummary,
+  humanizeSystemText,
   PRIORITY_LABELS,
   SERVICE_CATALOG,
+  USER_CLOSE_CHIPS,
+  USER_REOPEN_CHIPS,
 } from "../lib/formatters";
-import { AgentTracePanel } from "../components/AgentTracePanel";
 import { EmergencyNotice } from "../components/EmergencyNotice";
-import { EmptyState } from "../components/EmptyState";
+import { CardSkeleton, EmptyState } from "../components/EmptyState";
 import { TicketStepper } from "../components/TicketStepper";
 import {
-  BuildingIcon,
   CheckIcon,
+  ClockIcon,
   CloseIcon,
   CopyIcon,
   ElectricalIcon,
   HardwareIcon,
   HvacIcon,
+  BuildingIcon,
   NetworkIcon,
   PlumbingIcon,
   PlusIcon,
   RefreshIcon,
   SearchIcon,
-  SparklesIcon,
 } from "../components/Icons";
 import {
   CategoryChip,
   PriorityBadge,
   RequestStateBadge,
 } from "../components/StatusBadge";
-
-const SYNTHETIC_PRESETS = [
-  {
-    label: "Wi-Fi Outage (Central Library)",
-    title: "[DEMO] Wi-Fi offline in Library Room 204",
-    building: "Central Library",
-    locationDetail: "Room 204",
-    categoryHint: "IT_NETWORK",
-    urgencyHint: "MEDIUM" as RequestPriority,
-    description:
-      "Synthetic demo preset: Campus Wi-Fi drops repeatedly across Library Room 204 workstations.",
-  },
-  {
-    label: "Electrical Hazard (Block C)",
-    title: "[DEMO] Burning smell and sparking switch in Lab 102",
-    building: "Engineering Block C",
-    locationDetail: "Lab 102",
-    categoryHint: "ELECTRICAL",
-    urgencyHint: "CRITICAL" as RequestPriority,
-    description:
-      "Synthetic demo preset: Wall switch shows sparking and burning smell near Engineering Block C Lab 102.",
-  },
-  {
-    label: "Missing Room Detail (Plumbing)",
-    title: "[DEMO] Water leak reported near restroom sink",
-    building: "Science Wing",
-    locationDetail: "",
-    categoryHint: "PLUMBING",
-    urgencyHint: "MEDIUM" as RequestPriority,
-    description:
-      "Synthetic demo preset: Steady faucet leak noticed in Science Wing, exact floor/room omitted.",
-  },
-] as const;
 
 const CONTEXT_TAGS = [
   "Started just now",
@@ -96,7 +68,8 @@ const CONTEXT_TAGS = [
   "Blocking class or lab",
 ] as const;
 
-const HAZARD_REGEX = /\b(fire|smoke|gas leak|spark|sparks|sparking|live wire|shock|flood|flooding)\b/i;
+const HAZARD_REGEX =
+  /\b(fire|smoke|gas leak|spark|sparks|sparking|live wire|shock|flood|flooding)\b/i;
 
 const CATEGORY_ICON_MAP: Record<
   Exclude<ServiceCategory, "UNKNOWN">,
@@ -111,7 +84,6 @@ const CATEGORY_ICON_MAP: Record<
 };
 
 type HistoryFilter = "ALL" | "ACTION_NEEDED" | "ACTIVE" | "COMPLETED";
-type DetailTab = "overview" | "trace";
 
 export function RequestsPage() {
   const { token } = useAuth();
@@ -126,12 +98,10 @@ export function RequestsPage() {
   const [drawerOpen, setDrawerOpen] = useState(
     () => searchParams.get("new") === "1"
   );
-  const [presetMenuOpen, setPresetMenuOpen] = useState(false);
 
-  const [selectedId, setSelectedId] = useState<string | null>(
-    () => searchParams.get("ticket")
+  const [selectedId, setSelectedId] = useState<string | null>(() =>
+    searchParams.get("ticket")
   );
-  const [detailTab, setDetailTab] = useState<DetailTab>("overview");
   const [detail, setDetail] = useState<RequestDetailResponse | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -251,7 +221,7 @@ export function RequestsPage() {
       .catch((err) => {
         if (cancelled) return;
         setDetailError(
-          err instanceof Error ? err.message : "Failed to load request detail"
+          err instanceof Error ? err.message : "Failed to load request details"
         );
         setDetailLoading(false);
       });
@@ -266,7 +236,6 @@ export function RequestsPage() {
       if (historyFilter === "ACTION_NEEDED") {
         if (
           item.state !== "needs_clarification" &&
-          item.state !== "needs_human_review" &&
           item.state !== "resolved"
         ) {
           return false;
@@ -274,6 +243,7 @@ export function RequestsPage() {
       } else if (historyFilter === "ACTIVE") {
         if (
           item.state !== "submitted" &&
+          item.state !== "needs_human_review" &&
           item.state !== "assigned" &&
           item.state !== "in_progress" &&
           item.state !== "reopened"
@@ -291,12 +261,11 @@ export function RequestsPage() {
         item.ticketCode.toLowerCase().includes(q) ||
         item.title.toLowerCase().includes(q) ||
         item.building.toLowerCase().includes(q) ||
-        item.normalizedCategory.toLowerCase().includes(q)
+        formatCategoryLabel(item.normalizedCategory).toLowerCase().includes(q)
       );
     });
   }, [requests, searchQuery, historyFilter]);
 
-  // Real pre-submit duplicate check against existing non-closed tickets (Notion Section 20D)
   const potentialDuplicates = useMemo(() => {
     const titleWords = title
       .toLowerCase()
@@ -310,7 +279,12 @@ export function RequestsPage() {
       .filter((r) => {
         const bMatch = bldg.length >= 3 && r.building.toLowerCase().includes(bldg);
         const tMatch = titleWords.some((w) => r.title.toLowerCase().includes(w));
-        return (bMatch && tMatch) || (titleWords.length >= 2 && titleWords.filter((w) => r.title.toLowerCase().includes(w)).length >= 2);
+        return (
+          (bMatch && tMatch) ||
+          (titleWords.length >= 2 &&
+            titleWords.filter((w) => r.title.toLowerCase().includes(w)).length >=
+              2)
+        );
       })
       .slice(0, 2);
   }, [requests, title, building]);
@@ -320,28 +294,32 @@ export function RequestsPage() {
     HAZARD_REGEX.test(title) ||
     HAZARD_REGEX.test(description);
 
+  const selectedQuickTip =
+    CATEGORY_QUICK_TIPS[
+      categoryHint as Exclude<ServiceCategory, "UNKNOWN">
+    ] ?? null;
+
+  const detailSla = useMemo(() => {
+    if (!detail) return null;
+    const catEntry = SERVICE_CATALOG.find(
+      (c) => c.category === detail.request.normalizedCategory
+    );
+    const targetHours = catEntry?.slaHours ?? 24;
+    return computeSlaStatus(
+      detail.request.createdAt,
+      targetHours,
+      detail.request.state
+    );
+  }, [detail]);
+
   function closeDrawer() {
     setDrawerOpen(false);
-    setPresetMenuOpen(false);
     if (searchParams.has("new") || searchParams.has("category")) {
       const next = new URLSearchParams(searchParams);
       next.delete("new");
       next.delete("category");
       setSearchParams(next, { replace: true });
     }
-  }
-
-  function applyPreset(preset: (typeof SYNTHETIC_PRESETS)[number]) {
-    setTitle(preset.title);
-    setBuilding(preset.building);
-    setLocationDetail(preset.locationDetail);
-    setCategoryHint(preset.categoryHint);
-    setUrgencyHint(preset.urgencyHint);
-    setDescription(preset.description);
-    setSelectedContextTags([]);
-    setSubmitError(null);
-    setPresetMenuOpen(false);
-    draftClientRequestIdRef.current = crypto.randomUUID();
   }
 
   function toggleContextTag(tag: string) {
@@ -358,7 +336,7 @@ export function RequestsPage() {
 
     const enrichedDescription =
       selectedContextTags.length > 0 && description.trim().length > 0
-        ? `${description.trim()} [Context: ${selectedContextTags.join(", ")}]`
+        ? `${description.trim()} (${selectedContextTags.join(", ")})`
         : description;
 
     const payload = {
@@ -384,7 +362,6 @@ export function RequestsPage() {
       const created = await submitRequest(token, parsed.data);
       setSelectedId(created.request.id);
       setDetail(created);
-      setDetailTab("overview");
       setTitle("");
       setBuilding("");
       setLocationDetail("");
@@ -430,7 +407,7 @@ export function RequestsPage() {
     if (!token || !detail) return;
     setActionError(null);
     if (actionReason.trim().length < 3) {
-      setActionError("Please enter a short reason (at least 3 characters).");
+      setActionError("Please enter a short note (at least 3 characters).");
       return;
     }
     setActionBusy(true);
@@ -507,9 +484,9 @@ export function RequestsPage() {
         </div>
       )}
 
-      {/* Calm Master-Detail Inbox */}
+      {/* Simple User Master-Detail Workspace */}
       <section className="grid gap-6 lg:grid-cols-12 lg:items-start">
-        {/* Left Ticket List (No ID numbers or code words shown until clicked) */}
+        {/* Left List: ONLY Title, Urgency, State, Time */}
         <div className="cf-glass rounded-[var(--cf-radius-lg)] p-4 sm:p-5 lg:col-span-5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-[var(--cf-text-primary)]">
@@ -530,7 +507,7 @@ export function RequestsPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 aria-label="Search my requests"
-                placeholder="Search title or building..."
+                placeholder="Search requests..."
                 className="block min-h-[36px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white/80 py-1.5 pl-8 pr-3 text-xs text-[var(--cf-text-primary)] placeholder:text-[var(--cf-text-muted)] focus:bg-white focus:outline-none"
               />
             </div>
@@ -539,8 +516,8 @@ export function RequestsPage() {
               {(
                 [
                   ["ALL", "All"],
-                  ["ACTION_NEEDED", "Action Needed"],
-                  ["ACTIVE", "Active"],
+                  ["ACTION_NEEDED", "Needs Action"],
+                  ["ACTIVE", "Open"],
                   ["COMPLETED", "Closed"],
                 ] as const
               ).map(([val, lbl]) => (
@@ -561,9 +538,9 @@ export function RequestsPage() {
           </div>
 
           {listLoading && (
-            <p className="mt-4 text-sm text-[var(--cf-text-muted)]">
-              Loading requests...
-            </p>
+            <div className="mt-4">
+              <CardSkeleton rows={3} />
+            </div>
           )}
           {listError && (
             <div
@@ -584,7 +561,7 @@ export function RequestsPage() {
                 description={
                   requests.length === 0
                     ? "Submit a new maintenance or IT issue."
-                    : "Clear your search or switch filters."
+                    : "Clear your search or switch tabs."
                 }
                 action={
                   requests.length === 0 ? (
@@ -628,18 +605,9 @@ export function RequestsPage() {
                         <RequestStateBadge state={item.state} />
                       </div>
                     </div>
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--cf-text-muted)]">
-                      <span className="inline-flex items-center gap-1 truncate">
-                        <BuildingIcon className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">
-                          {item.building}
-                          {item.locationDetail ? `, ${item.locationDetail}` : ""}
-                        </span>
-                      </span>
-                      <span className="shrink-0 tabular-nums">
-                        {formatRelativeAge(item.createdAt)}
-                      </span>
-                    </div>
+                    <p className="mt-1.5 text-xs text-[var(--cf-text-muted)] tabular-nums">
+                      {formatRelativeAge(item.createdAt)}
+                    </p>
                   </button>
                 </li>
               );
@@ -647,18 +615,28 @@ export function RequestsPage() {
           </ul>
         </div>
 
-        {/* Right Tabbed Ticket Inspector (Ticket ID & routing revealed on click) */}
+        {/* Right User-Friendly Detail Pane (Reveals ID, Location & Updates ONLY when opened) */}
         <div className="cf-glass rounded-[var(--cf-radius-lg)] p-5 lg:col-span-7">
           {!selectedId && !detailLoading && (
             <EmptyState
               title="Select a request"
-              description="Click any item on the left to see details and updates."
+              description="Click an item on the left to view full location details and status updates."
             />
+          )}
+
+          {detailLoading && !detail && <CardSkeleton rows={3} />}
+          {detailError && !detail && (
+            <div
+              role="alert"
+              className="rounded-[var(--cf-radius-md)] border border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)] p-4 text-sm text-[var(--cf-danger-text)]"
+            >
+              {detailError}
+            </div>
           )}
 
           {detail && (
             <div className="space-y-5">
-              {/* Clicked Ticket Header (Reference ID revealed here) */}
+              {/* Ticket Header */}
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--cf-border-default)] pb-4">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -700,9 +678,20 @@ export function RequestsPage() {
                         ? `, ${detail.request.locationDetail}`
                         : ""}
                     </span>
-                    <span className="text-[var(--cf-text-muted)]">
-                      {formatQueueLabel(detail.request.assignedQueue)}
-                    </span>
+                    {detailSla && (
+                      <span
+                        className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-medium ${
+                          detailSla.tone === "overdue"
+                            ? "border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)] text-[var(--cf-danger-text)]"
+                            : detailSla.tone === "soon"
+                              ? "border-[var(--cf-warning-border)] bg-[var(--cf-warning-bg)] text-[var(--cf-warning-text)]"
+                              : "border-[var(--cf-border-default)] bg-white/75 text-[var(--cf-text-secondary)]"
+                        }`}
+                      >
+                        <ClockIcon className="h-3 w-3" />
+                        {detailSla.label}
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -711,235 +700,196 @@ export function RequestsPage() {
                 </div>
               </div>
 
-              {/* Visual Progress Stepper */}
+              {/* Plain User-Friendly Status Banner */}
+              <div className="cf-glass-subtle rounded-[var(--cf-radius-md)] px-4 py-3 text-xs font-medium text-[var(--cf-text-primary)]">
+                {formatUserStatusSummary(
+                  detail.request.state,
+                  detail.request.assignedQueue
+                )}
+              </div>
+
+              {/* Package-style Visual Progress Stepper */}
               <TicketStepper state={detail.request.state} />
 
               {detail.request.emergencyFlagged && <EmergencyNotice />}
 
-              {/* Detail View Tabs */}
-              <div
-                role="tablist"
-                aria-label="Request detail views"
-                className="flex gap-1 border-b border-[var(--cf-border-default)]"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={detailTab === "overview"}
-                  onClick={() => setDetailTab("overview")}
-                  className={`border-b-2 px-3 py-2 text-xs font-semibold transition ${
-                    detailTab === "overview"
-                      ? "border-[var(--cf-brand-primary)] text-[var(--cf-brand-primary)]"
-                      : "border-transparent text-[var(--cf-text-muted)] hover:text-[var(--cf-text-primary)]"
-                  }`}
-                >
-                  Overview
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={detailTab === "trace"}
-                  onClick={() => setDetailTab("trace")}
-                  className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition ${
-                    detailTab === "trace"
-                      ? "border-[var(--cf-brand-primary)] text-[var(--cf-brand-primary)]"
-                      : "border-transparent text-[var(--cf-text-muted)] hover:text-[var(--cf-text-primary)]"
-                  }`}
-                >
-                  <span>Activity &amp; Routing</span>
-                  <span className="rounded-full bg-white/80 px-1.5 py-0.5 text-[10px] text-[var(--cf-text-secondary)] tabular-nums">
-                    {detail.toolTraces.length}
-                  </span>
-                </button>
+              <div className="space-y-3 text-sm text-[var(--cf-text-secondary)]">
+                <p className="leading-relaxed">{detail.request.description}</p>
+                {detail.request.resolutionNotes && (
+                  <div className="rounded-[var(--cf-radius-md)] border border-[var(--cf-success-border)] bg-[var(--cf-success-bg)] px-3.5 py-2.5 text-xs text-[var(--cf-success-text)]">
+                    <strong>Technician update:</strong>{" "}
+                    {detail.request.resolutionNotes}
+                  </div>
+                )}
               </div>
 
-              {detailTab === "overview" ? (
-                <div className="space-y-4">
-                  <dl className="cf-glass-subtle grid gap-3 rounded-[var(--cf-radius-md)] p-3.5 text-xs sm:grid-cols-3">
-                    <div>
-                      <dt className="font-medium text-[var(--cf-text-muted)]">
-                        Category
-                      </dt>
-                      <dd className="mt-0.5 font-semibold text-[var(--cf-text-primary)]">
-                        {formatCategoryLabel(detail.request.normalizedCategory)}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="font-medium text-[var(--cf-text-muted)]">
-                        Assigned Team
-                      </dt>
-                      <dd className="mt-0.5 font-semibold text-[var(--cf-text-primary)]">
-                        {formatQueueLabel(detail.request.assignedQueue)}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="font-medium text-[var(--cf-text-muted)]">
-                        Review Status
-                      </dt>
-                      <dd className="mt-0.5 font-semibold text-[var(--cf-text-primary)]">
-                        {detail.request.requiresHumanReview
-                          ? "Staff Review"
-                          : "Direct Assignment"}
-                      </dd>
-                    </div>
-                  </dl>
-
-                  <div className="space-y-2.5 text-sm text-[var(--cf-text-secondary)]">
-                    <p className="leading-relaxed">
-                      {detail.request.description}
-                    </p>
-                    {detail.request.resolutionNotes && (
-                      <p className="rounded-[var(--cf-radius-md)] border border-[var(--cf-success-border)] bg-[var(--cf-success-bg)] px-3.5 py-2.5 text-xs text-[var(--cf-success-text)]">
-                        <strong>Resolution:</strong>{" "}
-                        {detail.request.resolutionNotes}
-                      </p>
-                    )}
-                  </div>
-
-                  {actionError && (
-                    <div
-                      role="alert"
-                      className="rounded-[var(--cf-radius-md)] border border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)] px-3.5 py-2.5 text-xs text-[var(--cf-danger-text)]"
-                    >
-                      {actionError}
-                    </div>
-                  )}
-
-                  {detail.request.state === "needs_clarification" && (
-                    <form
-                      onSubmit={handleClarify}
-                      className="space-y-3 rounded-[var(--cf-radius-lg)] border border-[var(--cf-warning-border)] bg-[var(--cf-warning-bg)] p-4"
-                    >
-                      <h3 className="text-sm font-semibold text-[var(--cf-warning-text)]">
-                        Clarification Requested
-                      </h3>
-                      {detail.request.missingInfo.length > 0 && (
-                        <ul className="list-inside list-disc text-xs text-[var(--cf-warning-text)]">
-                          {detail.request.missingInfo.map((msg, i) => (
-                            <li key={i}>{msg}</li>
-                          ))}
-                        </ul>
-                      )}
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <div>
-                          <label
-                            htmlFor="clarify-building"
-                            className="block text-xs font-semibold text-[var(--cf-text-primary)]"
-                          >
-                            Building
-                          </label>
-                          <input
-                            id="clarify-building"
-                            type="text"
-                            value={clarifyBuilding}
-                            onChange={(e) => setClarifyBuilding(e.target.value)}
-                            className="mt-1 block min-h-[36px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-2.5 py-1.5 text-sm"
-                          />
-                        </div>
-                        <div>
-                          <label
-                            htmlFor="clarify-location"
-                            className="block text-xs font-semibold text-[var(--cf-text-primary)]"
-                          >
-                            Room / Exact Location *
-                          </label>
-                          <input
-                            id="clarify-location"
-                            type="text"
-                            required
-                            value={clarifyLocation}
-                            onChange={(e) => setClarifyLocation(e.target.value)}
-                            placeholder="e.g., Room 105"
-                            className="mt-1 block min-h-[36px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-2.5 py-1.5 text-sm"
-                          />
-                        </div>
-                      </div>
-                      <div>
-                        <label
-                          htmlFor="clarify-notes"
-                          className="block text-xs font-semibold text-[var(--cf-text-primary)]"
-                        >
-                          Clarification notes *
-                        </label>
-                        <input
-                          id="clarify-notes"
-                          type="text"
-                          required
-                          value={clarifyNotes}
-                          onChange={(e) => setClarifyNotes(e.target.value)}
-                          placeholder="Add missing room or problem context"
-                          className="mt-1 block min-h-[36px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-2.5 py-1.5 text-sm"
-                        />
-                      </div>
-                      <button
-                        type="submit"
-                        disabled={actionBusy}
-                        className="min-h-[36px] rounded-[var(--cf-radius-md)] bg-amber-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-900 disabled:opacity-60"
-                      >
-                        {actionBusy
-                          ? "Re-evaluating..."
-                          : "Submit Clarification & Re-route"}
-                      </button>
-                    </form>
-                  )}
-
-                  {detail.request.state === "resolved" && (
-                    <div className="space-y-3 rounded-[var(--cf-radius-lg)] border border-[var(--cf-success-border)] bg-[var(--cf-success-bg)] p-4">
-                      <h3 className="text-sm font-semibold text-[var(--cf-success-text)]">
-                        Confirm Resolution or Reopen
-                      </h3>
-                      <div>
-                        <label
-                          htmlFor="requester-action-reason"
-                          className="block text-xs font-semibold text-[var(--cf-text-primary)]"
-                        >
-                          Feedback / Reason *
-                        </label>
-                        <input
-                          id="requester-action-reason"
-                          type="text"
-                          value={actionReason}
-                          onChange={(e) => setActionReason(e.target.value)}
-                          placeholder="e.g., Confirmed fixed, thank you"
-                          className="mt-1 block min-h-[36px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-2.5 py-1.5 text-sm"
-                        />
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          disabled={actionBusy}
-                          onClick={() => void handleRequesterAction("closed")}
-                          className="min-h-[36px] rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-accent)] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60"
-                        >
-                          Confirm &amp; Close
-                        </button>
-                        <button
-                          type="button"
-                          disabled={actionBusy}
-                          onClick={() => void handleRequesterAction("reopened")}
-                          className="min-h-[36px] rounded-[var(--cf-radius-md)] border border-orange-300 bg-[var(--cf-bg-surface)] px-3.5 py-1.5 text-xs font-semibold text-orange-800 hover:bg-orange-50 disabled:opacity-60"
-                        >
-                          Issue Persists — Reopen
-                        </button>
-                      </div>
-                    </div>
-                  )}
+              {actionError && (
+                <div
+                  role="alert"
+                  className="rounded-[var(--cf-radius-md)] border border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)] px-3.5 py-2.5 text-xs text-[var(--cf-danger-text)]"
+                >
+                  {actionError}
                 </div>
-              ) : (
-                <AgentTracePanel
-                  detail={detail}
-                  loading={detailLoading}
-                  error={detailError}
-                />
+              )}
+
+              {/* User Clarification Form */}
+              {detail.request.state === "needs_clarification" && (
+                <form
+                  onSubmit={handleClarify}
+                  className="space-y-3 rounded-[var(--cf-radius-lg)] border border-[var(--cf-warning-border)] bg-[var(--cf-warning-bg)] p-4"
+                >
+                  <h3 className="text-sm font-semibold text-[var(--cf-warning-text)]">
+                    Additional Details Needed
+                  </h3>
+                  {detail.request.missingInfo.length > 0 && (
+                    <ul className="list-inside list-disc text-xs text-[var(--cf-warning-text)]">
+                      {detail.request.missingInfo.map((msg, i) => (
+                        <li key={i}>{msg}</li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="clarify-building"
+                        className="block text-xs font-semibold text-[var(--cf-text-primary)]"
+                      >
+                        Building
+                      </label>
+                      <input
+                        id="clarify-building"
+                        type="text"
+                        value={clarifyBuilding}
+                        onChange={(e) => setClarifyBuilding(e.target.value)}
+                        className="mt-1 block min-h-[36px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white px-2.5 py-1.5 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="clarify-location"
+                        className="block text-xs font-semibold text-[var(--cf-text-primary)]"
+                      >
+                        Room / Exact Location *
+                      </label>
+                      <input
+                        id="clarify-location"
+                        type="text"
+                        required
+                        value={clarifyLocation}
+                        onChange={(e) => setClarifyLocation(e.target.value)}
+                        placeholder="e.g., Room 105"
+                        className="mt-1 block min-h-[36px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white px-2.5 py-1.5 text-sm"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="clarify-notes"
+                      className="block text-xs font-semibold text-[var(--cf-text-primary)]"
+                    >
+                      Details *
+                    </label>
+                    <input
+                      id="clarify-notes"
+                      type="text"
+                      required
+                      value={clarifyNotes}
+                      onChange={(e) => setClarifyNotes(e.target.value)}
+                      placeholder="Add room number or extra context"
+                      className="mt-1 block min-h-[36px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white px-2.5 py-1.5 text-sm"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={actionBusy}
+                    className="min-h-[36px] rounded-[var(--cf-radius-md)] bg-amber-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-900 disabled:opacity-60"
+                  >
+                    {actionBusy ? "Saving..." : "Send Details"}
+                  </button>
+                </form>
+              )}
+
+              {/* User Confirm Fixed or Reopen Card */}
+              {detail.request.state === "resolved" && (
+                <div className="space-y-3 rounded-[var(--cf-radius-lg)] border border-[var(--cf-success-border)] bg-[var(--cf-success-bg)] p-4">
+                  <h3 className="text-sm font-semibold text-[var(--cf-success-text)]">
+                    Is this issue fixed?
+                  </h3>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[...USER_CLOSE_CHIPS, ...USER_REOPEN_CHIPS].map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() => setActionReason(chip)}
+                        className="rounded-full border border-emerald-300 bg-white/85 px-2.5 py-1 text-[11px] font-medium text-[var(--cf-text-primary)] hover:bg-white"
+                      >
+                        {chip}
+                      </button>
+                    ))}
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="requester-action-reason"
+                      className="block text-xs font-semibold text-[var(--cf-text-primary)]"
+                    >
+                      Comment *
+                    </label>
+                    <input
+                      id="requester-action-reason"
+                      type="text"
+                      value={actionReason}
+                      onChange={(e) => setActionReason(e.target.value)}
+                      placeholder="Confirm fixed or explain what is still wrong"
+                      className="mt-1 block min-h-[36px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white px-2.5 py-1.5 text-sm"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => void handleRequesterAction("closed")}
+                      className="min-h-[36px] rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-accent)] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60"
+                    >
+                      Confirm &amp; Close
+                    </button>
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => void handleRequesterAction("reopened")}
+                      className="min-h-[36px] rounded-[var(--cf-radius-md)] border border-orange-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-orange-800 hover:bg-orange-50 disabled:opacity-60"
+                    >
+                      Reopen Issue
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Simple Collapsible User Updates Timeline */}
+              {detail.auditEvents.length > 0 && (
+                <details className="cf-glass-subtle rounded-[var(--cf-radius-md)] p-3.5 text-xs">
+                  <summary className="cursor-pointer font-semibold text-[var(--cf-text-primary)]">
+                    Updates ({detail.auditEvents.length})
+                  </summary>
+                  <ol className="mt-3 space-y-2 border-l-2 border-[var(--cf-border-default)] pl-3">
+                    {detail.auditEvents.map((ev) => (
+                      <li key={ev.id} className="space-y-0.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-[var(--cf-text-primary)]">
+                            {formatStateLabel(ev.toState)}
+                          </span>
+                          <span className="text-[11px] text-[var(--cf-text-muted)]">
+                            {formatTimestamp(ev.createdAt)}
+                          </span>
+                        </div>
+                        <p className="text-[var(--cf-text-secondary)]">
+                          {humanizeSystemText(ev.reason)}
+                        </p>
+                      </li>
+                    ))}
+                  </ol>
+                </details>
               )}
             </div>
-          )}
-
-          {!detail && detailLoading && (
-            <AgentTracePanel detail={null} loading={true} />
-          )}
-          {!detail && detailError && (
-            <AgentTracePanel detail={null} error={detailError} />
           )}
         </div>
       </section>
@@ -947,7 +897,7 @@ export function RequestsPage() {
       {/* Guided Issue Report Slide-Over Drawer */}
       {drawerOpen && (
         <div
-          className="fixed inset-0 z-50 flex justify-end bg-slate-900/45 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex justify-end bg-slate-900/35 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
           aria-label="Report a Campus Issue"
@@ -958,265 +908,239 @@ export function RequestsPage() {
             aria-hidden="true"
           />
           <div className="cf-glass-elevated relative z-10 flex h-full w-full max-w-2xl flex-col rounded-l-[var(--cf-radius-lg)]">
-            {/* Drawer Header */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--cf-border-default)] px-5 py-4">
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--cf-border-default)] px-5 py-4">
               <h2 className="text-base font-semibold text-[var(--cf-text-primary)]">
                 New Request
               </h2>
-              <div className="flex items-center gap-2">
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setPresetMenuOpen((prev) => !prev)}
-                    aria-expanded={presetMenuOpen}
-                    className="inline-flex min-h-[32px] items-center gap-1 rounded-[var(--cf-radius-sm)] border border-[var(--cf-border-default)] bg-white/80 px-2.5 py-1 text-xs font-medium text-[var(--cf-text-secondary)] hover:bg-white"
-                  >
-                    <SparklesIcon className="h-3.5 w-3.5" />
-                    <span>Sample presets</span>
-                  </button>
-                  {presetMenuOpen && (
-                    <div className="cf-glass-elevated absolute right-0 z-20 mt-1.5 w-64 rounded-[var(--cf-radius-md)] p-1.5">
-                      {SYNTHETIC_PRESETS.map((preset) => (
-                        <button
-                          key={preset.label}
-                          type="button"
-                          onClick={() => applyPreset(preset)}
-                          className="block w-full rounded px-2.5 py-2 text-left text-xs font-medium text-[var(--cf-text-primary)] hover:bg-[var(--cf-bg-nav-active)]"
-                        >
-                          {preset.label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={closeDrawer}
-                  aria-label="Close report drawer"
-                  className="flex h-8 w-8 items-center justify-center rounded-[var(--cf-radius-md)] text-[var(--cf-text-muted)] hover:bg-white/70"
-                >
-                  <CloseIcon className="h-4 w-4" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={closeDrawer}
+                aria-label="Close report drawer"
+                className="flex h-8 w-8 items-center justify-center rounded-[var(--cf-radius-md)] text-[var(--cf-text-muted)] hover:bg-white/70"
+              >
+                <CloseIcon className="h-4 w-4" />
+              </button>
             </div>
 
-            {/* Drawer Body + Sticky Footer */}
             <form
               onSubmit={handleSubmit}
               className="flex min-h-0 flex-1 flex-col"
             >
               <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
-              {submitError && (
-                <div
-                  role="alert"
-                  className="rounded-[var(--cf-radius-md)] border border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)] px-3.5 py-2.5 text-sm text-[var(--cf-danger-text)]"
-                >
-                  {submitError}
-                </div>
-              )}
-
-              {/* Visual Service Category Grid */}
-              <div>
-                <span className="block text-xs font-semibold text-[var(--cf-text-primary)]">
-                  Service Category
-                </span>
-                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {SERVICE_CATALOG.map((svc) => {
-                    const Icon = CATEGORY_ICON_MAP[svc.category];
-                    const selected = categoryHint === svc.category;
-                    return (
-                      <button
-                        key={svc.category}
-                        type="button"
-                        onClick={() => setCategoryHint(svc.category)}
-                        className={`flex flex-col items-start rounded-[var(--cf-radius-md)] border p-2.5 text-left text-xs transition ${
-                          selected
-                            ? "border-[var(--cf-brand-primary)] bg-[var(--cf-bg-nav-active)] text-[var(--cf-brand-primary)]"
-                            : "border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] text-[var(--cf-text-secondary)] hover:bg-[var(--cf-bg-subtle)]"
-                        }`}
-                      >
-                        <div className="flex w-full items-center justify-between gap-1">
-                          <Icon className="h-4 w-4 shrink-0" />
-                          <span className="font-mono text-[10px] opacity-75">
-                            {svc.slaHours}h
-                          </span>
-                        </div>
-                        <span className="mt-1.5 font-semibold text-[var(--cf-text-primary)]">
-                          {svc.label}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <label
-                    htmlFor="req-title"
-                    className="block text-xs font-semibold text-[var(--cf-text-primary)]"
+                {submitError && (
+                  <div
+                    role="alert"
+                    className="rounded-[var(--cf-radius-md)] border border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)] px-3.5 py-2.5 text-sm text-[var(--cf-danger-text)]"
                   >
-                    Issue title *
-                  </label>
-                  <input
-                    id="req-title"
-                    type="text"
-                    required
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    placeholder="e.g., Flickering overhead light in Study Hall"
-                    className="mt-1.5 block min-h-[40px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-3 py-2 text-sm text-[var(--cf-text-primary)] placeholder:text-[var(--cf-text-muted)]"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="req-building"
-                    className="block text-xs font-semibold text-[var(--cf-text-primary)]"
-                  >
-                    Building / Campus area *
-                  </label>
-                  <input
-                    id="req-building"
-                    type="text"
-                    required
-                    value={building}
-                    onChange={(e) => setBuilding(e.target.value)}
-                    placeholder="e.g., Academic Block B"
-                    className="mt-1.5 block min-h-[40px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-3 py-2 text-sm text-[var(--cf-text-primary)] placeholder:text-[var(--cf-text-muted)]"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="req-location"
-                    className="block text-xs font-semibold text-[var(--cf-text-primary)]"
-                  >
-                    Room / floor / exact location
-                  </label>
-                  <input
-                    id="req-location"
-                    type="text"
-                    value={locationDetail}
-                    onChange={(e) => setLocationDetail(e.target.value)}
-                    placeholder="e.g., Floor 2, Room 204"
-                    className="mt-1.5 block min-h-[40px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-3 py-2 text-sm text-[var(--cf-text-primary)] placeholder:text-[var(--cf-text-muted)]"
-                  />
-                </div>
-
-                {/* Live Pre-Submit Similar Ticket Hint */}
-                {potentialDuplicates.length > 0 && (
-                  <div className="sm:col-span-2 rounded-[var(--cf-radius-md)] border border-[var(--cf-info-border)] bg-[var(--cf-info-bg)]/70 p-3 text-xs">
-                    <p className="font-semibold text-[var(--cf-info-text)]">
-                      Similar open ticket already reported
-                    </p>
-                    <ul className="mt-1.5 space-y-1">
-                      {potentialDuplicates.map((dup) => (
-                        <li
-                          key={dup.id}
-                          className="flex items-center justify-between gap-2"
-                        >
-                          <span className="truncate text-[var(--cf-text-primary)]">
-                            {dup.title} ({dup.building})
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedId(dup.id);
-                              closeDrawer();
-                            }}
-                            className="shrink-0 font-semibold text-[var(--cf-brand-primary)] hover:underline"
-                          >
-                            View
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
+                    {submitError}
                   </div>
                 )}
 
-                <div className="sm:col-span-2">
-                  <label
-                    htmlFor="req-urgency"
-                    className="block text-xs font-semibold text-[var(--cf-text-primary)]"
-                  >
-                    Urgency level
-                  </label>
-                  <div
-                    id="req-urgency"
-                    className="mt-1.5 grid grid-cols-4 gap-2"
-                  >
-                    {REQUEST_PRIORITIES.map((prio) => (
-                      <button
-                        key={prio}
-                        type="button"
-                        onClick={() => setUrgencyHint(prio)}
-                        className={`min-h-[36px] rounded-[var(--cf-radius-md)] border px-2 py-1.5 text-xs font-semibold transition ${
-                          urgencyHint === prio
-                            ? prio === "CRITICAL"
-                              ? "border-[var(--cf-danger-solid)] bg-[var(--cf-danger-solid)] text-white"
-                              : "border-[var(--cf-brand-primary)] bg-[var(--cf-brand-primary)] text-white"
-                            : "border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)] text-[var(--cf-text-secondary)] hover:bg-[var(--cf-bg-muted)]"
-                        }`}
-                      >
-                        {PRIORITY_LABELS[prio]}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="sm:col-span-2">
+                <div>
                   <span className="block text-xs font-semibold text-[var(--cf-text-primary)]">
-                    Impact &amp; timing context (optional)
+                    Category
                   </span>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {CONTEXT_TAGS.map((tag) => {
-                      const active = selectedContextTags.includes(tag);
+                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {SERVICE_CATALOG.map((svc) => {
+                      const Icon = CATEGORY_ICON_MAP[svc.category];
+                      const selected = categoryHint === svc.category;
                       return (
                         <button
-                          key={tag}
+                          key={svc.category}
                           type="button"
-                          onClick={() => toggleContextTag(tag)}
-                          className={`min-h-[28px] rounded-full border px-2.5 py-0.5 text-xs font-medium transition ${
-                            active
+                          onClick={() => setCategoryHint(svc.category)}
+                          className={`flex flex-col items-start rounded-[var(--cf-radius-md)] border p-2.5 text-left text-xs transition ${
+                            selected
                               ? "border-[var(--cf-brand-primary)] bg-[var(--cf-bg-nav-active)] text-[var(--cf-brand-primary)]"
-                              : "border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)] text-[var(--cf-text-secondary)]"
+                              : "border-[var(--cf-border-default)] bg-white/80 text-[var(--cf-text-secondary)] hover:bg-white"
                           }`}
                         >
-                          {tag}
+                          <div className="flex w-full items-center justify-between gap-1">
+                            <Icon className="h-4 w-4 shrink-0" />
+                            <span className="text-[10px] opacity-75">
+                              {svc.slaHours}h
+                            </span>
+                          </div>
+                          <span className="mt-1.5 font-semibold text-[var(--cf-text-primary)]">
+                            {svc.label}
+                          </span>
                         </button>
                       );
                     })}
                   </div>
+                  {selectedQuickTip && (
+                    <p className="mt-2.5 rounded-[var(--cf-radius-sm)] border border-[var(--cf-info-border)] bg-[var(--cf-info-bg)] px-3 py-2 text-xs text-[var(--cf-info-text)]">
+                      {selectedQuickTip}
+                    </p>
+                  )}
                 </div>
 
-                <div className="sm:col-span-2">
-                  <label
-                    htmlFor="req-description"
-                    className="block text-xs font-semibold text-[var(--cf-text-primary)]"
-                  >
-                    Detailed description *
-                  </label>
-                  <textarea
-                    id="req-description"
-                    rows={3}
-                    required
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Describe what happened, safety impact, and exact location clues..."
-                    className="mt-1.5 block w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-3 py-2 text-sm text-[var(--cf-text-primary)] placeholder:text-[var(--cf-text-muted)]"
-                  />
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="req-title"
+                      className="block text-xs font-semibold text-[var(--cf-text-primary)]"
+                    >
+                      Problem title *
+                    </label>
+                    <input
+                      id="req-title"
+                      type="text"
+                      required
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      placeholder="e.g., Flickering overhead light in Study Hall"
+                      className="mt-1.5 block min-h-[40px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white px-3 py-2 text-sm text-[var(--cf-text-primary)] placeholder:text-[var(--cf-text-muted)]"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="req-building"
+                      className="block text-xs font-semibold text-[var(--cf-text-primary)]"
+                    >
+                      Building / Area *
+                    </label>
+                    <input
+                      id="req-building"
+                      type="text"
+                      required
+                      value={building}
+                      onChange={(e) => setBuilding(e.target.value)}
+                      placeholder="e.g., Science Hall"
+                      className="mt-1.5 block min-h-[40px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white px-3 py-2 text-sm text-[var(--cf-text-primary)] placeholder:text-[var(--cf-text-muted)]"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="req-location"
+                      className="block text-xs font-semibold text-[var(--cf-text-primary)]"
+                    >
+                      Room / Exact location
+                    </label>
+                    <input
+                      id="req-location"
+                      type="text"
+                      value={locationDetail}
+                      onChange={(e) => setLocationDetail(e.target.value)}
+                      placeholder="e.g., Floor 2, Room 204"
+                      className="mt-1.5 block min-h-[40px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white px-3 py-2 text-sm text-[var(--cf-text-primary)] placeholder:text-[var(--cf-text-muted)]"
+                    />
+                  </div>
+
+                  {potentialDuplicates.length > 0 && (
+                    <div className="sm:col-span-2 rounded-[var(--cf-radius-md)] border border-[var(--cf-info-border)] bg-[var(--cf-info-bg)] p-3 text-xs">
+                      <p className="font-semibold text-[var(--cf-info-text)]">
+                        Similar open issue already reported
+                      </p>
+                      <ul className="mt-1.5 space-y-1">
+                        {potentialDuplicates.map((dup) => (
+                          <li
+                            key={dup.id}
+                            className="flex items-center justify-between gap-2"
+                          >
+                            <span className="truncate text-[var(--cf-text-primary)]">
+                              {dup.title} ({dup.building})
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedId(dup.id);
+                                closeDrawer();
+                              }}
+                              className="shrink-0 font-semibold text-[var(--cf-brand-primary)] hover:underline"
+                            >
+                              View
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="req-urgency"
+                      className="block text-xs font-semibold text-[var(--cf-text-primary)]"
+                    >
+                      Urgency
+                    </label>
+                    <div
+                      id="req-urgency"
+                      className="mt-1.5 grid grid-cols-4 gap-2"
+                    >
+                      {REQUEST_PRIORITIES.map((prio) => (
+                        <button
+                          key={prio}
+                          type="button"
+                          onClick={() => setUrgencyHint(prio)}
+                          className={`min-h-[36px] rounded-[var(--cf-radius-md)] border px-2 py-1.5 text-xs font-semibold transition ${
+                            urgencyHint === prio
+                              ? prio === "CRITICAL"
+                                ? "border-[var(--cf-danger-solid)] bg-[var(--cf-danger-solid)] text-white"
+                                : "border-[var(--cf-brand-primary)] bg-[var(--cf-brand-primary)] text-white"
+                              : "border-[var(--cf-border-default)] bg-white/80 text-[var(--cf-text-secondary)] hover:bg-white"
+                          }`}
+                        >
+                          {PRIORITY_LABELS[prio]}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <span className="block text-xs font-semibold text-[var(--cf-text-primary)]">
+                      Context (optional)
+                    </span>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {CONTEXT_TAGS.map((tag) => {
+                        const active = selectedContextTags.includes(tag);
+                        return (
+                          <button
+                            key={tag}
+                            type="button"
+                            onClick={() => toggleContextTag(tag)}
+                            className={`min-h-[28px] rounded-full border px-2.5 py-0.5 text-xs font-medium transition ${
+                              active
+                                ? "border-[var(--cf-brand-primary)] bg-[var(--cf-bg-nav-active)] text-[var(--cf-brand-primary)]"
+                                : "border-[var(--cf-border-default)] bg-white/80 text-[var(--cf-text-secondary)]"
+                            }`}
+                          >
+                            {tag}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="req-description"
+                      className="block text-xs font-semibold text-[var(--cf-text-primary)]"
+                    >
+                      Description *
+                    </label>
+                    <textarea
+                      id="req-description"
+                      rows={3}
+                      required
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      placeholder="Describe what is happening..."
+                      className="mt-1.5 block w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white px-3 py-2 text-sm text-[var(--cf-text-primary)] placeholder:text-[var(--cf-text-muted)]"
+                    />
+                  </div>
                 </div>
-              </div>
 
                 {showsDynamicSafetyNotice && <EmergencyNotice compact />}
               </div>
 
-              <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] px-5 py-3.5">
+              <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--cf-border-default)] bg-white/90 px-5 py-3.5">
                 <button
                   type="button"
                   onClick={closeDrawer}
-                  className="min-h-[38px] rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-4 py-2 text-xs font-semibold text-[var(--cf-text-secondary)] hover:bg-[var(--cf-bg-subtle)]"
+                  className="min-h-[38px] rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white px-4 py-2 text-xs font-semibold text-[var(--cf-text-secondary)] hover:bg-slate-50"
                 >
                   Cancel
                 </button>
@@ -1225,9 +1149,7 @@ export function RequestsPage() {
                   disabled={submitting}
                   className="min-h-[38px] rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] px-5 py-2 text-xs font-semibold text-white hover:bg-[var(--cf-brand-primary-hover)] disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {submitting
-                    ? "Submitting & Running Agent..."
-                    : "Submit Request"}
+                  {submitting ? "Submitting..." : "Submit Request"}
                 </button>
               </div>
             </form>

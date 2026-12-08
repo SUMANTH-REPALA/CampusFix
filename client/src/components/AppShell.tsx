@@ -6,7 +6,6 @@ import { useHealthStatus } from "../lib/useHealthStatus";
 import { CommandPalette } from "./CommandPalette";
 import { EmergencyNotice } from "./EmergencyNotice";
 import {
-  ChartBarIcon,
   CloseIcon,
   CommandIcon,
   InboxIcon,
@@ -23,13 +22,35 @@ interface AppShellProps {
   children: ReactNode;
 }
 
-const ROUTE_TITLES: Record<string, { full: string; short: string }> = {
-  "/": { full: "Service Desk", short: "Service Desk" },
-  "/requests": { full: "My Requests", short: "Requests" },
-  "/staff": { full: "Staff Queue & Triage", short: "Staff Queue" },
-  "/admin": { full: "Admin Operations Dashboard", short: "Admin Metrics" },
-  "/login": { full: "Sign In", short: "Sign In" },
-};
+function getRouteHeading(
+  pathname: string,
+  role: string | undefined
+): { full: string; short: string } {
+  if (pathname === "/") {
+    if (role === "staff") {
+      return { full: "Technician Workspace", short: "Workspace" };
+    }
+    if (role === "admin") {
+      return { full: "Operations Command Center", short: "Operations" };
+    }
+    return { full: "Help Desk", short: "Help Desk" };
+  }
+  if (pathname === "/requests") {
+    return { full: "My Requests", short: "Requests" };
+  }
+  if (pathname === "/staff") {
+    return role === "admin"
+      ? { full: "Escalation & Queue Oversight", short: "Escalations" }
+      : { full: "Work Queue", short: "Work Queue" };
+  }
+  if (pathname === "/admin") {
+    return { full: "Operations Command Center", short: "Operations" };
+  }
+  if (pathname === "/login") {
+    return { full: "Sign In", short: "Sign In" };
+  }
+  return { full: "CampusFix", short: "CampusFix" };
+}
 
 export function AppShell({ children }: AppShellProps) {
   const { user, logout } = useAuth();
@@ -43,10 +64,7 @@ export function AppShell({ children }: AppShellProps) {
 
   const drawerOpen = drawerOpenPath === location.pathname;
   const healthOpen = healthOpenPath === location.pathname;
-  const pageHeading = ROUTE_TITLES[location.pathname] ?? {
-    full: "CampusFix",
-    short: "CampusFix",
-  };
+  const pageHeading = getRouteHeading(location.pathname, user?.role);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -71,7 +89,12 @@ export function AppShell({ children }: AppShellProps) {
   const navItems = [
     {
       to: "/",
-      label: "Service Desk",
+      label:
+        user?.role === "staff"
+          ? "Work Overview"
+          : user?.role === "admin"
+            ? "Operations"
+            : "Help Desk",
       end: true,
       icon: OverviewIcon,
       visible: Boolean(user),
@@ -81,21 +104,14 @@ export function AppShell({ children }: AppShellProps) {
       label: "My Requests",
       end: false,
       icon: InboxIcon,
-      visible: Boolean(user),
+      visible: user?.role === "requester",
     },
     {
       to: "/staff",
-      label: "Staff Queue",
+      label: user?.role === "admin" ? "Escalation Queue" : "Work Queue",
       end: false,
       icon: QueueIcon,
       visible: user?.role === "staff" || user?.role === "admin",
-    },
-    {
-      to: "/admin",
-      label: "Admin Metrics",
-      end: false,
-      icon: ChartBarIcon,
-      visible: user?.role === "admin",
     },
   ].filter((item) => item.visible);
 
@@ -362,7 +378,7 @@ export function AppShell({ children }: AppShellProps) {
                 </kbd>
               </button>
 
-              {location.pathname !== "/requests" && (
+              {user?.role === "requester" && location.pathname !== "/requests" && (
                 <Link
                   to="/requests?new=1"
                   className="hidden min-h-[34px] items-center gap-1.5 rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[var(--cf-brand-primary-hover)] sm:inline-flex"
