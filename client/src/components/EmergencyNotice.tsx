@@ -1,3 +1,5 @@
+import { ShieldAlertIcon } from "./Icons";
+
 export function EmergencyNotice({
   compact = false,
 }: {
@@ -6,19 +8,22 @@ export function EmergencyNotice({
   return (
     <div
       role="alert"
-      className={`rounded-xl border border-rose-300 bg-rose-50 text-rose-950 ${
+      className={`rounded-[var(--cf-radius-lg)] border border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)] text-[var(--cf-danger-text)] ${
         compact ? "p-3 text-xs" : "p-4 text-sm"
       }`}
     >
-      <p className="font-semibold text-rose-900">
-        Emergency / Life-Safety Escalation Guidance
-      </p>
-      <p className="mt-1 leading-relaxed text-rose-900">
-        Life-safety hazards (fire, smoke, gas leak, sparking wiring, or severe
-        flooding) are held for mandatory human review and must never rely on
-        automated routing alone. Contact campus emergency dispatch or facilities
-        safety immediately.
-      </p>
+      <div className="flex items-start gap-2.5">
+        <ShieldAlertIcon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--cf-danger-solid)]" />
+        <div>
+          <p className="font-semibold">Life-Safety Escalation Notice</p>
+          <p className="mt-1 leading-relaxed opacity-95">
+            Reports mentioning fire, smoke, gas leaks, sparking electrical
+            equipment, or severe flooding are held for mandatory human review.
+            Never wait on ticket software during an active hazard: contact campus
+            security or emergency dispatch immediately.
+          </p>
+        </div>
+      </div>
     </div>
   );
 }

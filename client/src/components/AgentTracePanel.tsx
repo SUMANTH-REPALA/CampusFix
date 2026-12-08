@@ -1,17 +1,22 @@
 import type { RequestDetailResponse } from "@campusfix/shared";
+import {
+  formatStateLabel,
+  formatSummaryChips,
+  formatTimestamp,
+} from "../lib/formatters";
+import {
+  AlertTriangleIcon,
+  CheckCircleIcon,
+  ClockIcon,
+  ShieldAlertIcon,
+  WrenchIcon,
+} from "./Icons";
+import { CardSkeleton } from "./EmptyState";
 
 interface AgentTracePanelProps {
   detail: RequestDetailResponse | null;
   loading?: boolean;
   error?: string | null;
-}
-
-function formatTimestamp(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString();
-  } catch {
-    return iso;
-  }
 }
 
 export function AgentTracePanel({
@@ -20,21 +25,14 @@ export function AgentTracePanel({
   error = null,
 }: AgentTracePanelProps) {
   if (loading) {
-    return (
-      <section
-        aria-label="Agent workflow trace"
-        className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600"
-      >
-        Loading agent execution plan and tool traces...
-      </section>
-    );
+    return <CardSkeleton rows={3} />;
   }
 
   if (error) {
     return (
       <section
         role="alert"
-        className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
+        className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)] p-4 text-sm text-[var(--cf-danger-text)]"
       >
         {error}
       </section>
@@ -46,29 +44,40 @@ export function AgentTracePanel({
   }
 
   const latestExec = detail.executions[0] ?? null;
+  const isWaitingHuman = detail.request.state === "needs_human_review";
 
   return (
     <section
       aria-label="Agent execution and audit trail"
-      className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4"
+      className="space-y-5 rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)]/50 p-4 sm:p-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-slate-900">
-          Agent Plan &amp; Tool Execution Trace
-        </h3>
+        <div className="flex items-center gap-2">
+          <WrenchIcon className="h-4 w-4 shrink-0 text-[var(--cf-brand-primary)]" />
+          <h3 className="text-sm font-semibold text-[var(--cf-text-primary)]">
+            Agent Execution Plan &amp; Audit Trace
+          </h3>
+        </div>
         {latestExec && (
           <span
-            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
               latestExec.usedFallback
-                ? "bg-amber-100 text-amber-900"
+                ? "border-[var(--cf-warning-border)] bg-[var(--cf-warning-bg)] text-[var(--cf-warning-text)]"
                 : latestExec.executionStatus === "completed"
-                  ? "bg-emerald-100 text-emerald-900"
-                  : "bg-slate-200 text-slate-800"
+                  ? "border-[var(--cf-success-border)] bg-[var(--cf-success-bg)] text-[var(--cf-success-text)]"
+                  : "border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] text-[var(--cf-text-secondary)]"
             }`}
           >
-            {latestExec.usedFallback
-              ? "Deterministic Fallback Used"
-              : `${latestExec.executionStatus} (${latestExec.modelId ?? "policy"})`}
+            {latestExec.usedFallback ? (
+              <AlertTriangleIcon className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <CheckCircleIcon className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span>
+              {latestExec.usedFallback
+                ? "Deterministic Fallback Used"
+                : `${latestExec.executionStatus} (${latestExec.modelId ?? "policy"})`}
+            </span>
           </span>
         )}
       </div>
@@ -76,96 +85,214 @@ export function AgentTracePanel({
       {latestExec ? (
         <div className="space-y-3">
           {latestExec.errorSummary && (
-            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-              Fallback notice: {latestExec.errorSummary}
-            </p>
+            <div className="flex items-start gap-2 rounded-[var(--cf-radius-md)] border border-[var(--cf-warning-border)] bg-[var(--cf-warning-bg)] px-3 py-2 text-xs text-[var(--cf-warning-text)]">
+              <AlertTriangleIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>Fallback notice: {latestExec.errorSummary}</span>
+            </div>
           )}
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-              Bounded Plan ({latestExec.graphName})
-            </p>
-            <ol className="mt-1.5 list-inside list-decimal space-y-1 text-xs text-slate-700">
-              {latestExec.planSteps.map((step, idx) => (
-                <li key={idx}>{step}</li>
-              ))}
+
+          <div className="rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--cf-text-muted)]">
+                Bounded Plan
+              </p>
+              <span className="font-mono text-[11px] text-[var(--cf-text-muted)]">
+                {latestExec.graphName}
+              </span>
+            </div>
+
+            <ol className="mt-3 space-y-2">
+              {latestExec.planSteps.map((step, idx) => {
+                const isLastStep = idx === latestExec.planSteps.length - 1;
+                const matchingTrace = detail.toolTraces[idx];
+                const stepHeld = isLastStep && isWaitingHuman;
+                const stepFallback = matchingTrace?.status === "fallback";
+
+                return (
+                  <li key={idx} className="flex items-start gap-2.5 text-xs">
+                    <span
+                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border font-mono text-[11px] font-semibold ${
+                        stepHeld
+                          ? "border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)] text-[var(--cf-danger-text)]"
+                          : stepFallback
+                            ? "border-[var(--cf-warning-border)] bg-[var(--cf-warning-bg)] text-[var(--cf-warning-text)]"
+                            : "border-[var(--cf-success-border)] bg-[var(--cf-success-bg)] text-[var(--cf-success-text)]"
+                      }`}
+                    >
+                      {idx + 1}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium text-[var(--cf-text-primary)]">
+                        {step}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-[var(--cf-text-muted)]">
+                        {stepHeld
+                          ? "Pending authorized staff/admin review"
+                          : stepFallback
+                            ? "Completed using deterministic policy fallback"
+                            : "Executed and persisted"}
+                      </p>
+                    </div>
+                  </li>
+                );
+              })}
             </ol>
           </div>
         </div>
       ) : (
-        <p className="text-xs text-slate-500">
-          No LangGraph execution recorded for this request yet.
+        <p className="text-xs text-[var(--cf-text-muted)]">
+          No workflow execution recorded for this ticket yet.
         </p>
       )}
 
       <div>
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-          Sanitized Tool Calls ({detail.toolTraces.length})
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--cf-text-muted)]">
+          Executed Tool Calls ({detail.toolTraces.length})
         </p>
         {detail.toolTraces.length === 0 ? (
-          <p className="mt-1 text-xs text-slate-500">No tool traces recorded.</p>
+          <p className="mt-1.5 text-xs text-[var(--cf-text-muted)]">
+            No tool executions recorded yet.
+          </p>
         ) : (
-          <ul className="mt-2 space-y-2">
-            {detail.toolTraces.map((trace) => (
-              <li
-                key={trace.id}
-                className="rounded-lg border border-slate-200 bg-white p-3 text-xs"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono font-semibold text-slate-900">
-                    #{trace.stepIndex + 1} {trace.toolName}
-                  </span>
-                  <span className="text-slate-500">
-                    {trace.status} · {trace.durationMs}ms
-                  </span>
-                </div>
-                <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
-                  <div className="rounded bg-slate-50 p-2">
-                    <span className="font-medium text-slate-600">Input: </span>
-                    <code className="break-all text-[11px] text-slate-800">
-                      {JSON.stringify(trace.sanitizedInputSummary)}
-                    </code>
-                  </div>
-                  <div className="rounded bg-slate-50 p-2">
-                    <span className="font-medium text-slate-600">
-                      Observed:{" "}
+          <ul className="mt-2 space-y-2.5">
+            {detail.toolTraces.map((trace) => {
+              const inputChips = formatSummaryChips(trace.sanitizedInputSummary);
+              const observedChips = formatSummaryChips(
+                trace.observedResultSummary
+              );
+
+              return (
+                <li
+                  key={trace.id}
+                  className="rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-3 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-semibold text-[var(--cf-text-primary)]">
+                        #{trace.stepIndex + 1} {trace.toolName}
+                      </span>
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                          trace.status === "fallback"
+                            ? "bg-[var(--cf-warning-bg)] text-[var(--cf-warning-text)]"
+                            : trace.status === "error"
+                              ? "bg-[var(--cf-danger-bg)] text-[var(--cf-danger-text)]"
+                              : "bg-[var(--cf-success-bg)] text-[var(--cf-success-text)]"
+                        }`}
+                      >
+                        {trace.status}
+                      </span>
+                    </div>
+                    <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[var(--cf-text-muted)] tabular-nums">
+                      <ClockIcon className="h-3 w-3" />
+                      {trace.durationMs}ms
                     </span>
-                    <code className="break-all text-[11px] text-slate-800">
-                      {JSON.stringify(trace.observedResultSummary)}
-                    </code>
                   </div>
-                </div>
-              </li>
-            ))}
+
+                  <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
+                    <div className="rounded-[var(--cf-radius-sm)] bg-[var(--cf-bg-subtle)] p-2.5">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--cf-text-muted)]">
+                        Input Summary
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {inputChips.map((chip) => (
+                          <span
+                            key={chip.key}
+                            className="inline-flex items-center gap-1 rounded border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] px-1.5 py-0.5 text-[11px] text-[var(--cf-text-secondary)]"
+                          >
+                            <span className="text-[var(--cf-text-muted)]">
+                              {chip.key}:
+                            </span>
+                            <span className="font-medium text-[var(--cf-text-primary)]">
+                              {chip.value}
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="rounded-[var(--cf-radius-sm)] bg-[var(--cf-bg-subtle)] p-2.5">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--cf-text-muted)]">
+                        Observed Result
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {observedChips.map((chip) => (
+                          <span
+                            key={chip.key}
+                            className="inline-flex items-center gap-1 rounded border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] px-1.5 py-0.5 text-[11px] text-[var(--cf-text-secondary)]"
+                          >
+                            <span className="text-[var(--cf-text-muted)]">
+                              {chip.key}:
+                            </span>
+                            <span className="font-medium text-[var(--cf-text-primary)]">
+                              {chip.value}
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <details className="mt-2">
+                    <summary className="cursor-pointer text-[11px] font-medium text-[var(--cf-text-muted)] hover:text-[var(--cf-text-primary)]">
+                      Inspect raw sanitized JSON
+                    </summary>
+                    <pre className="mt-1.5 overflow-x-auto rounded bg-slate-900 p-2 font-mono text-[11px] text-slate-100">
+                      {JSON.stringify(
+                        {
+                          input: trace.sanitizedInputSummary,
+                          observed: trace.observedResultSummary,
+                        },
+                        null,
+                        2
+                      )}
+                    </pre>
+                  </details>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
 
       <div>
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--cf-text-muted)]">
           Append-Only State Audit Trail ({detail.auditEvents.length})
         </p>
         {detail.auditEvents.length === 0 ? (
-          <p className="mt-1 text-xs text-slate-500">No audit events recorded.</p>
+          <p className="mt-1.5 text-xs text-[var(--cf-text-muted)]">
+            No audit events recorded.
+          </p>
         ) : (
-          <ul className="mt-2 space-y-1.5">
+          <ol className="mt-2 space-y-2 border-l-2 border-[var(--cf-border-default)] pl-3.5">
             {detail.auditEvents.map((ev) => (
               <li
                 key={ev.id}
-                className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                className="relative rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] px-3 py-2.5 text-xs"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-medium text-slate-900">
-                    {ev.fromState ? `${ev.fromState} → ` : "init → "}
-                    <span className="font-mono">{ev.toState}</span>
+                  <span className="inline-flex items-center gap-1.5 font-medium text-[var(--cf-text-primary)]">
+                    {ev.toState === "needs_human_review" && (
+                      <ShieldAlertIcon className="h-3.5 w-3.5 text-[var(--cf-danger-solid)]" />
+                    )}
+                    <span>
+                      {ev.fromState ? `${formatStateLabel(ev.fromState)} → ` : ""}
+                      {formatStateLabel(ev.toState)}
+                    </span>
                   </span>
-                  <span className="text-slate-500">
-                    by {ev.actorRole} · {formatTimestamp(ev.createdAt)}
+                  <span className="text-[11px] text-[var(--cf-text-muted)]">
+                    <span className="rounded bg-[var(--cf-bg-subtle)] px-1.5 py-0.5 font-mono uppercase">
+                      {ev.actorRole}
+                    </span>{" "}
+                    · {formatTimestamp(ev.createdAt)}
                   </span>
                 </div>
-                <p className="mt-0.5 text-slate-600">{ev.reason}</p>
+                <p className="mt-1 text-[var(--cf-text-secondary)]">
+                  {ev.reason}
+                </p>
               </li>
             ))}
-          </ul>
+          </ol>
         )}
       </div>
     </section>

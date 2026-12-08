@@ -6,6 +6,12 @@ import {
   USER_ROLES,
 } from "@campusfix/shared";
 import { buildApiUrl } from "../src/lib/api";
+import {
+  formatCategoryLabel,
+  formatStateLabel,
+  formatSummaryChips,
+  PRIORITY_WEIGHT,
+} from "../src/lib/formatters";
 
 describe("Client API & shared contract smoke test", () => {
   it("normalizes relative API paths cleanly", () => {
@@ -34,5 +40,25 @@ describe("Client API & shared contract smoke test", () => {
         building: "Library",
       }).success
     ).toBe(true);
+  });
+
+  it("formats categories, states, priorities, and sanitized tool trace chips cleanly", () => {
+    expect(formatCategoryLabel("FACILITIES_GENERAL")).toBe(
+      "Facilities — General"
+    );
+    expect(formatStateLabel("needs_human_review")).toBe("Needs Human Review");
+    expect(PRIORITY_WEIGHT.CRITICAL).toBeGreaterThan(PRIORITY_WEIGHT.HIGH);
+    expect(
+      formatSummaryChips({
+        confidence: 0.35,
+        slaTargetHours: 24,
+        usedFallback: true,
+        requestId: "hidden-uuid",
+      })
+    ).toEqual([
+      { key: "Confidence", value: "35%" },
+      { key: "SLA", value: "24h" },
+      { key: "Fallback", value: "Yes" },
+    ]);
   });
 });

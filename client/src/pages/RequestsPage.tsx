@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
@@ -22,13 +23,31 @@ import {
   submitRequest,
   submitRequesterAction,
 } from "../lib/api";
+import {
+  formatCategoryLabel,
+  formatTimestamp,
+  PRIORITY_LABELS,
+} from "../lib/formatters";
 import { AgentTracePanel } from "../components/AgentTracePanel";
 import { EmergencyNotice } from "../components/EmergencyNotice";
-import { PriorityBadge, RequestStateBadge } from "../components/StatusBadge";
+import { EmptyState } from "../components/EmptyState";
+import {
+  AlertTriangleIcon,
+  BuildingIcon,
+  PlusIcon,
+  RefreshIcon,
+  SearchIcon,
+  SparklesIcon,
+} from "../components/Icons";
+import {
+  CategoryChip,
+  PriorityBadge,
+  RequestStateBadge,
+} from "../components/StatusBadge";
 
 const SYNTHETIC_PRESETS = [
   {
-    label: "Synthetic Demo: Wi-Fi Outage",
+    label: "Template: Wi-Fi Outage",
     title: "[DEMO] Wi-Fi offline in Library Room 204",
     building: "Central Library",
     locationDetail: "Room 204",
@@ -38,7 +57,7 @@ const SYNTHETIC_PRESETS = [
       "Synthetic demo preset: Campus Wi-Fi drops repeatedly across Library Room 204 workstations.",
   },
   {
-    label: "Synthetic Demo: Electrical Hazard",
+    label: "Template: Electrical Hazard",
     title: "[DEMO] Burning smell and sparking switch in Lab 102",
     building: "Engineering Block C",
     locationDetail: "Lab 102",
@@ -48,7 +67,7 @@ const SYNTHETIC_PRESETS = [
       "Synthetic demo preset: Wall switch shows sparking and burning smell near Engineering Block C Lab 102.",
   },
   {
-    label: "Synthetic Demo: Missing Room Detail",
+    label: "Template: Missing Room Detail",
     title: "[DEMO] Water leak reported near restroom sink",
     building: "Science Wing",
     locationDetail: "",
@@ -59,6 +78,8 @@ const SYNTHETIC_PRESETS = [
   },
 ] as const;
 
+type HistoryFilter = "ALL" | "ACTION_NEEDED" | "ACTIVE" | "COMPLETED";
+
 export function RequestsPage() {
   const { token } = useAuth();
   const { health } = useHealthStatus();
@@ -66,6 +87,9 @@ export function RequestsPage() {
   const [requests, setRequests] = useState<RequestRecord[]>([]);
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("ALL");
+  const [composerOpen, setComposerOpen] = useState(true);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<RequestDetailResponse | null>(null);
@@ -162,7 +186,44 @@ export function RequestsPage() {
     };
   }, [token, selectedId]);
 
+  const filteredRequests = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return requests.filter((item) => {
+      if (historyFilter === "ACTION_NEEDED") {
+        if (
+          item.state !== "needs_clarification" &&
+          item.state !== "needs_human_review" &&
+          item.state !== "resolved"
+        ) {
+          return false;
+        }
+      } else if (historyFilter === "ACTIVE") {
+        if (
+          item.state !== "submitted" &&
+          item.state !== "assigned" &&
+          item.state !== "in_progress" &&
+          item.state !== "reopened"
+        ) {
+          return false;
+        }
+      } else if (historyFilter === "COMPLETED") {
+        if (item.state !== "closed") {
+          return false;
+        }
+      }
+
+      if (!q) return true;
+      return (
+        item.ticketCode.toLowerCase().includes(q) ||
+        item.title.toLowerCase().includes(q) ||
+        item.building.toLowerCase().includes(q) ||
+        item.normalizedCategory.toLowerCase().includes(q)
+      );
+    });
+  }, [requests, searchQuery, historyFilter]);
+
   function applyPreset(preset: (typeof SYNTHETIC_PRESETS)[number]) {
+    setComposerOpen(true);
     setTitle(preset.title);
     setBuilding(preset.building);
     setLocationDetail(preset.locationDetail);
@@ -271,231 +332,322 @@ export function RequestsPage() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+      {/* Guided Issue Intake Composer */}
+      <section
+        id="intake"
+        className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-5 shadow-[var(--cf-shadow-xs)] sm:p-6"
+      >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-xl font-semibold text-slate-900">
-              Maintenance &amp; IT Requests
+            <h1 className="text-xl font-semibold text-[var(--cf-text-primary)]">
+              Report Maintenance or IT Issue
             </h1>
-            <p className="mt-1 text-sm text-slate-600">
-              Submit campus maintenance or IT issues for schema-validated triage,
-              deterministic safety checks, and queue routing.
+            <p className="mt-1 text-sm text-[var(--cf-text-secondary)]">
+              Describe the problem and location. CampusFix runs a 5-step agent
+              triage plan with safety policy verification.
             </p>
           </div>
-          {health && !health.ai.configured && (
-            <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-900">
-              Gemini live API not configured locally · deterministic fallback active
-            </span>
-          )}
-        </div>
-
-        <div className="mt-4 flex flex-wrap gap-2">
-          {SYNTHETIC_PRESETS.map((preset) => (
+          <div className="flex flex-wrap items-center gap-2">
+            {health && !health.ai.configured && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--cf-warning-border)] bg-[var(--cf-warning-bg)] px-3 py-1 text-xs font-medium text-[var(--cf-warning-text)]">
+                <AlertTriangleIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  Gemini live API not configured locally · deterministic fallback
+                  active
+                </span>
+              </span>
+            )}
             <button
-              key={preset.label}
               type="button"
-              onClick={() => applyPreset(preset)}
-              className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              onClick={() => setComposerOpen((prev) => !prev)}
+              aria-expanded={composerOpen}
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-3 py-1 text-xs font-semibold text-[var(--cf-text-secondary)] hover:bg-[var(--cf-bg-subtle)]"
             >
-              {preset.label}
+              <PlusIcon className="h-3.5 w-3.5" />
+              <span>{composerOpen ? "Collapse Form" : "New Request"}</span>
             </button>
-          ))}
+          </div>
         </div>
 
-        {submitError && (
-          <div
-            role="alert"
-            className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-800"
-          >
-            {submitError}
+        {composerOpen && (
+          <div className="mt-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--cf-text-muted)]">
+                <SparklesIcon className="h-3.5 w-3.5" />
+                <span>Quick templates:</span>
+              </span>
+              {SYNTHETIC_PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => applyPreset(preset)}
+                  className="min-h-[32px] rounded-[var(--cf-radius-sm)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--cf-text-secondary)] hover:border-[var(--cf-border-strong)] hover:bg-[var(--cf-bg-muted)]/60"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
+            {submitError && (
+              <div
+                role="alert"
+                className="mt-4 rounded-[var(--cf-radius-md)] border border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)] px-3.5 py-2.5 text-sm text-[var(--cf-danger-text)]"
+              >
+                {submitError}
+              </div>
+            )}
+            {submitMessage && (
+              <div
+                role="status"
+                className="mt-4 rounded-[var(--cf-radius-md)] border border-[var(--cf-success-border)] bg-[var(--cf-success-bg)] px-3.5 py-2.5 text-sm text-[var(--cf-success-text)]"
+              >
+                {submitMessage}
+              </div>
+            )}
+
+            <form
+              onSubmit={handleSubmit}
+              className="mt-4 grid gap-4 sm:grid-cols-2"
+            >
+              <div className="sm:col-span-2">
+                <label
+                  htmlFor="req-title"
+                  className="block text-xs font-semibold text-[var(--cf-text-primary)]"
+                >
+                  Issue title *
+                </label>
+                <input
+                  id="req-title"
+                  type="text"
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g., Flickering overhead light in Study Hall"
+                  className="mt-1.5 block min-h-[40px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-3 py-2 text-sm text-[var(--cf-text-primary)] placeholder:text-[var(--cf-text-muted)] focus:border-[var(--cf-border-focus)] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="req-building"
+                  className="block text-xs font-semibold text-[var(--cf-text-primary)]"
+                >
+                  Building / Campus area *
+                </label>
+                <input
+                  id="req-building"
+                  type="text"
+                  required
+                  value={building}
+                  onChange={(e) => setBuilding(e.target.value)}
+                  placeholder="e.g., Academic Block B"
+                  className="mt-1.5 block min-h-[40px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-3 py-2 text-sm text-[var(--cf-text-primary)] placeholder:text-[var(--cf-text-muted)] focus:border-[var(--cf-border-focus)] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="req-location"
+                  className="block text-xs font-semibold text-[var(--cf-text-primary)]"
+                >
+                  Room / floor / exact location
+                </label>
+                <input
+                  id="req-location"
+                  type="text"
+                  value={locationDetail}
+                  onChange={(e) => setLocationDetail(e.target.value)}
+                  placeholder="e.g., Floor 2, Room 204"
+                  className="mt-1.5 block min-h-[40px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-3 py-2 text-sm text-[var(--cf-text-primary)] placeholder:text-[var(--cf-text-muted)] focus:border-[var(--cf-border-focus)] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="req-category"
+                  className="block text-xs font-semibold text-[var(--cf-text-primary)]"
+                >
+                  Category hint (optional)
+                </label>
+                <select
+                  id="req-category"
+                  value={categoryHint}
+                  onChange={(e) => setCategoryHint(e.target.value)}
+                  className="mt-1.5 block min-h-[40px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-3 py-2 text-sm text-[var(--cf-text-primary)] focus:border-[var(--cf-border-focus)] focus:outline-none"
+                >
+                  {SERVICE_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {formatCategoryLabel(cat)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="req-urgency"
+                  className="block text-xs font-semibold text-[var(--cf-text-primary)]"
+                >
+                  Urgency hint
+                </label>
+                <select
+                  id="req-urgency"
+                  value={urgencyHint}
+                  onChange={(e) =>
+                    setUrgencyHint(e.target.value as RequestPriority)
+                  }
+                  className="mt-1.5 block min-h-[40px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-3 py-2 text-sm text-[var(--cf-text-primary)] focus:border-[var(--cf-border-focus)] focus:outline-none"
+                >
+                  {REQUEST_PRIORITIES.map((prio) => (
+                    <option key={prio} value={prio}>
+                      {PRIORITY_LABELS[prio]} ({prio})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label
+                  htmlFor="req-description"
+                  className="block text-xs font-semibold text-[var(--cf-text-primary)]"
+                >
+                  Detailed description *
+                </label>
+                <textarea
+                  id="req-description"
+                  rows={3}
+                  required
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Describe what happened, safety impact, and when it started..."
+                  className="mt-1.5 block w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-3 py-2 text-sm text-[var(--cf-text-primary)] placeholder:text-[var(--cf-text-muted)] focus:border-[var(--cf-border-focus)] focus:outline-none"
+                />
+              </div>
+
+              <div className="sm:col-span-2 flex items-center justify-end">
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="inline-flex min-h-[40px] items-center justify-center rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] px-5 py-2 text-sm font-semibold text-white hover:bg-[var(--cf-brand-primary-hover)] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {submitting
+                    ? "Submitting & Running Agent..."
+                    : "Submit Request"}
+                </button>
+              </div>
+            </form>
           </div>
         )}
-        {submitMessage && (
-          <div
-            role="status"
-            className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-900"
-          >
-            {submitMessage}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="mt-5 grid gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <label
-              htmlFor="req-title"
-              className="block text-sm font-medium text-slate-700"
-            >
-              Issue title
-            </label>
-            <input
-              id="req-title"
-              type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g., Flickering overhead light in Study Hall"
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="req-building"
-              className="block text-sm font-medium text-slate-700"
-            >
-              Building / Campus Area
-            </label>
-            <input
-              id="req-building"
-              type="text"
-              required
-              value={building}
-              onChange={(e) => setBuilding(e.target.value)}
-              placeholder="e.g., Academic Block B"
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="req-location"
-              className="block text-sm font-medium text-slate-700"
-            >
-              Room / Floor / Exact Location
-            </label>
-            <input
-              id="req-location"
-              type="text"
-              value={locationDetail}
-              onChange={(e) => setLocationDetail(e.target.value)}
-              placeholder="e.g., Floor 2, Room 204"
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="req-category"
-              className="block text-sm font-medium text-slate-700"
-            >
-              Category hint (optional)
-            </label>
-            <select
-              id="req-category"
-              value={categoryHint}
-              onChange={(e) => setCategoryHint(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-            >
-              {SERVICE_CATEGORIES.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor="req-urgency"
-              className="block text-sm font-medium text-slate-700"
-            >
-              Urgency hint
-            </label>
-            <select
-              id="req-urgency"
-              value={urgencyHint}
-              onChange={(e) =>
-                setUrgencyHint(e.target.value as RequestPriority)
-              }
-              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-            >
-              {REQUEST_PRIORITIES.map((prio) => (
-                <option key={prio} value={prio}>
-                  {prio}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="sm:col-span-2">
-            <label
-              htmlFor="req-description"
-              className="block text-sm font-medium text-slate-700"
-            >
-              Detailed description
-            </label>
-            <textarea
-              id="req-description"
-              rows={3}
-              required
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Describe what happened, safety impact, and since when..."
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-            />
-          </div>
-
-          <div className="sm:col-span-2 flex items-center justify-end">
-            <button
-              type="submit"
-              disabled={submitting}
-              className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
-            >
-              {submitting ? "Submitting & Running Agent..." : "Submit Request"}
-            </button>
-          </div>
-        </form>
       </section>
 
-      <section className="grid gap-6 lg:grid-cols-12">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-5">
+      {/* Split Master-Detail History */}
+      <section className="grid gap-6 lg:grid-cols-12 lg:items-start">
+        {/* Left List */}
+        <div className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-5 shadow-[var(--cf-shadow-xs)] lg:col-span-5">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-[var(--cf-text-primary)]">
               My Submitted Requests ({requests.length})
             </h2>
             <button
               type="button"
               onClick={() => void loadList()}
-              className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-[var(--cf-radius-sm)] border border-[var(--cf-border-strong)] px-2.5 py-1 text-xs font-medium text-[var(--cf-text-secondary)] hover:bg-[var(--cf-bg-subtle)]"
             >
-              Refresh
+              <RefreshIcon className="h-3.5 w-3.5" />
+              <span>Refresh</span>
             </button>
           </div>
 
+          {/* Search & Filter Controls */}
+          <div className="mt-3 space-y-2.5">
+            <div className="relative">
+              <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--cf-text-muted)]" />
+              <input
+                id="requests-search"
+                name="requestsSearch"
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Search my requests"
+                placeholder="Search code, title, or building..."
+                className="block min-h-[36px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] py-1.5 pl-8 pr-3 text-xs text-[var(--cf-text-primary)] placeholder:text-[var(--cf-text-muted)]"
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  ["ALL", "All"],
+                  ["ACTION_NEEDED", "Action Needed"],
+                  ["ACTIVE", "Active"],
+                  ["COMPLETED", "Closed"],
+                ] as const
+              ).map(([val, lbl]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setHistoryFilter(val)}
+                  className={`min-h-[28px] rounded-[var(--cf-radius-sm)] px-2.5 py-1 text-xs font-medium transition ${
+                    historyFilter === val
+                      ? "bg-[var(--cf-brand-primary)] text-white"
+                      : "border border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)] text-[var(--cf-text-secondary)] hover:bg-[var(--cf-bg-muted)]"
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {listLoading && (
-            <p className="mt-4 text-sm text-slate-500">Loading requests...</p>
+            <p className="mt-4 text-sm text-[var(--cf-text-muted)]">
+              Loading requests...
+            </p>
           )}
           {listError && (
             <div
               role="alert"
-              className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"
+              className="mt-4 rounded-[var(--cf-radius-md)] border border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)] p-3 text-sm text-[var(--cf-danger-text)]"
             >
               {listError}
             </div>
           )}
-          {!listLoading && !listError && requests.length === 0 && (
-            <p className="mt-4 text-sm text-slate-500">
-              No requests found for your account yet. Submit your first request
-              above.
-            </p>
+          {!listLoading && !listError && filteredRequests.length === 0 && (
+            <div className="mt-4">
+              <EmptyState
+                title={
+                  requests.length === 0
+                    ? "No requests submitted yet"
+                    : "No matching requests"
+                }
+                description={
+                  requests.length === 0
+                    ? "Submit an issue above to run automated triage and inspect the live tool trace."
+                    : "Clear your search filter or switch tabs to see all submitted tickets."
+                }
+              />
+            </div>
           )}
 
-          <ul className="mt-4 space-y-2.5">
-            {requests.map((item) => {
+          <ul className="mt-4 max-h-[620px] space-y-2.5 overflow-y-auto pr-1">
+            {filteredRequests.map((item) => {
               const active = item.id === selectedId;
               return (
                 <li key={item.id}>
                   <button
                     type="button"
-                    onClick={() => setSelectedId(item.id)}
-                    className={`w-full rounded-xl border p-3.5 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                    onClick={() => {
+                      setDetailLoading(true);
+                      setSelectedId(item.id);
+                    }}
+                    className={`w-full rounded-[var(--cf-radius-md)] border p-3.5 text-left transition ${
                       active
-                        ? "border-blue-600 bg-blue-50/50"
-                        : "border-slate-200 bg-white hover:bg-slate-50"
+                        ? "border-[var(--cf-brand-primary)] bg-[var(--cf-bg-nav-active)]"
+                        : "border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] hover:bg-[var(--cf-bg-subtle)]/70"
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-semibold text-slate-600">
+                      <span className="font-mono text-xs font-semibold text-[var(--cf-text-muted)]">
                         {item.ticketCode}
                       </span>
                       <div className="flex items-center gap-1.5">
@@ -503,13 +655,17 @@ export function RequestsPage() {
                         <RequestStateBadge state={item.state} />
                       </div>
                     </div>
-                    <p className="mt-1.5 text-sm font-medium text-slate-900">
+                    <p className="mt-1.5 text-sm font-medium text-[var(--cf-text-primary)]">
                       {item.title}
                     </p>
-                    <p className="mt-1 text-xs text-slate-600">
-                      {item.building}
-                      {item.locationDetail ? ` · ${item.locationDetail}` : ""} ·{" "}
-                      {item.normalizedCategory}
+                    <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[var(--cf-text-muted)]">
+                      <BuildingIcon className="h-3.5 w-3.5 shrink-0" />
+                      <span>
+                        {item.building}
+                        {item.locationDetail ? ` · ${item.locationDetail}` : ""}
+                      </span>
+                      <span>·</span>
+                      <span>{formatCategoryLabel(item.normalizedCategory)}</span>
                     </p>
                   </button>
                 </li>
@@ -518,34 +674,39 @@ export function RequestsPage() {
           </ul>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-7">
+        {/* Right Detail Panel */}
+        <div className="rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-5 shadow-[var(--cf-shadow-xs)] lg:col-span-7">
           {!selectedId && !detailLoading && (
-            <p className="text-sm text-slate-500">
-              Select a request from the list to inspect routing details, agent
-              tool traces, and audit events.
-            </p>
+            <EmptyState
+              title="Select a ticket to inspect"
+              description="Choose any request from the list to review its classification, routing queue, agent tool calls, and audit timeline."
+            />
           )}
 
           {detail && (
             <div className="space-y-5">
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--cf-border-default)] pb-4">
                 <div>
-                  <p className="font-mono text-xs font-semibold text-slate-500">
-                    {detail.request.ticketCode}
+                  <p className="font-mono text-xs font-semibold text-[var(--cf-text-muted)]">
+                    {detail.request.ticketCode} ·{" "}
+                    {formatTimestamp(detail.request.createdAt)}
                   </p>
-                  <h2 className="mt-1 text-lg font-semibold text-slate-900">
+                  <h2 className="mt-1 text-lg font-semibold text-[var(--cf-text-primary)]">
                     {detail.request.title}
                   </h2>
-                  <p className="mt-1 text-xs text-slate-600">
-                    {detail.request.building}
-                    {detail.request.locationDetail
-                      ? ` · ${detail.request.locationDetail}`
-                      : ""}{" "}
-                    · Queue:{" "}
-                    <span className="font-mono font-medium">
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[var(--cf-text-secondary)]">
+                    <CategoryChip category={detail.request.normalizedCategory} />
+                    <span>
+                      {detail.request.building}
+                      {detail.request.locationDetail
+                        ? ` · ${detail.request.locationDetail}`
+                        : ""}
+                    </span>
+                    <span>·</span>
+                    <span className="font-mono">
                       {detail.request.assignedQueue ?? "unassigned"}
                     </span>
-                  </p>
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <PriorityBadge priority={detail.request.priority} />
@@ -555,43 +716,47 @@ export function RequestsPage() {
 
               {detail.request.emergencyFlagged && <EmergencyNotice />}
 
-              <div className="grid gap-3 rounded-xl border border-slate-100 bg-slate-50 p-3.5 text-xs sm:grid-cols-3">
+              <dl className="grid gap-3 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)]/70 p-3.5 text-xs sm:grid-cols-3">
                 <div>
-                  <span className="font-medium text-slate-500">Category</span>
-                  <p className="mt-0.5 font-mono font-semibold text-slate-900">
-                    {detail.request.normalizedCategory}
-                  </p>
+                  <dt className="font-medium text-[var(--cf-text-muted)]">
+                    Normalized Category
+                  </dt>
+                  <dd className="mt-0.5 font-semibold text-[var(--cf-text-primary)]">
+                    {formatCategoryLabel(detail.request.normalizedCategory)}
+                  </dd>
                 </div>
                 <div>
-                  <span className="font-medium text-slate-500">
+                  <dt className="font-medium text-[var(--cf-text-muted)]">
                     AI Confidence
-                  </span>
-                  <p className="mt-0.5 font-semibold text-slate-900">
+                  </dt>
+                  <dd className="mt-0.5 font-semibold text-[var(--cf-text-primary)] tabular-nums">
                     {detail.request.aiConfidence !== null
                       ? `${Math.round(detail.request.aiConfidence * 100)}%`
                       : "N/A"}
-                  </p>
+                  </dd>
                 </div>
                 <div>
-                  <span className="font-medium text-slate-500">
+                  <dt className="font-medium text-[var(--cf-text-muted)]">
                     Human Review
-                  </span>
-                  <p className="mt-0.5 font-semibold text-slate-900">
-                    {detail.request.requiresHumanReview ? "Required" : "No"}
-                  </p>
+                  </dt>
+                  <dd className="mt-0.5 font-semibold text-[var(--cf-text-primary)]">
+                    {detail.request.requiresHumanReview ? "Required" : "Not needed"}
+                  </dd>
                 </div>
-              </div>
+              </dl>
 
-              <div className="space-y-2 text-sm text-slate-700">
-                <p>{detail.request.description}</p>
+              <div className="space-y-2.5 text-sm text-[var(--cf-text-secondary)]">
+                <p className="leading-relaxed">{detail.request.description}</p>
                 {detail.request.aiRationale && (
-                  <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
-                    <strong>Triage rationale:</strong>{" "}
+                  <p className="rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-subtle)]/60 px-3.5 py-2.5 text-xs text-[var(--cf-text-secondary)]">
+                    <strong className="text-[var(--cf-text-primary)]">
+                      Triage rationale:
+                    </strong>{" "}
                     {detail.request.aiRationale}
                   </p>
                 )}
                 {detail.request.resolutionNotes && (
-                  <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+                  <p className="rounded-[var(--cf-radius-md)] border border-[var(--cf-success-border)] bg-[var(--cf-success-bg)] px-3.5 py-2.5 text-xs text-[var(--cf-success-text)]">
                     <strong>Staff resolution notes:</strong>{" "}
                     {detail.request.resolutionNotes}
                   </p>
@@ -601,7 +766,7 @@ export function RequestsPage() {
               {actionError && (
                 <div
                   role="alert"
-                  className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800"
+                  className="rounded-[var(--cf-radius-md)] border border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)] px-3.5 py-2.5 text-xs text-[var(--cf-danger-text)]"
                 >
                   {actionError}
                 </div>
@@ -610,13 +775,13 @@ export function RequestsPage() {
               {detail.request.state === "needs_clarification" && (
                 <form
                   onSubmit={handleClarify}
-                  className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4"
+                  className="space-y-3 rounded-[var(--cf-radius-lg)] border border-[var(--cf-warning-border)] bg-[var(--cf-warning-bg)] p-4"
                 >
-                  <h3 className="text-sm font-semibold text-amber-950">
+                  <h3 className="text-sm font-semibold text-[var(--cf-warning-text)]">
                     Clarification Requested
                   </h3>
                   {detail.request.missingInfo.length > 0 && (
-                    <ul className="list-inside list-disc text-xs text-amber-900">
+                    <ul className="list-inside list-disc text-xs text-[var(--cf-warning-text)]">
                       {detail.request.missingInfo.map((msg, i) => (
                         <li key={i}>{msg}</li>
                       ))}
@@ -626,7 +791,7 @@ export function RequestsPage() {
                     <div>
                       <label
                         htmlFor="clarify-building"
-                        className="block text-xs font-medium text-slate-700"
+                        className="block text-xs font-semibold text-[var(--cf-text-primary)]"
                       >
                         Building
                       </label>
@@ -635,15 +800,15 @@ export function RequestsPage() {
                         type="text"
                         value={clarifyBuilding}
                         onChange={(e) => setClarifyBuilding(e.target.value)}
-                        className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                        className="mt-1 block min-h-[36px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-2.5 py-1.5 text-sm"
                       />
                     </div>
                     <div>
                       <label
                         htmlFor="clarify-location"
-                        className="block text-xs font-medium text-slate-700"
+                        className="block text-xs font-semibold text-[var(--cf-text-primary)]"
                       >
-                        Room / Exact Location
+                        Room / Exact Location *
                       </label>
                       <input
                         id="clarify-location"
@@ -652,16 +817,16 @@ export function RequestsPage() {
                         value={clarifyLocation}
                         onChange={(e) => setClarifyLocation(e.target.value)}
                         placeholder="e.g., Room 105"
-                        className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                        className="mt-1 block min-h-[36px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-2.5 py-1.5 text-sm"
                       />
                     </div>
                   </div>
                   <div>
                     <label
                       htmlFor="clarify-notes"
-                      className="block text-xs font-medium text-slate-700"
+                      className="block text-xs font-semibold text-[var(--cf-text-primary)]"
                     >
-                      Clarification notes
+                      Clarification notes *
                     </label>
                     <input
                       id="clarify-notes"
@@ -669,14 +834,14 @@ export function RequestsPage() {
                       required
                       value={clarifyNotes}
                       onChange={(e) => setClarifyNotes(e.target.value)}
-                      placeholder="Add missing room/location or problem context"
-                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                      placeholder="Add missing room or problem context"
+                      className="mt-1 block min-h-[36px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-2.5 py-1.5 text-sm"
                     />
                   </div>
                   <button
                     type="submit"
                     disabled={actionBusy}
-                    className="rounded-lg bg-amber-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-800 disabled:opacity-60"
+                    className="min-h-[36px] rounded-[var(--cf-radius-md)] bg-amber-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-900 disabled:opacity-60"
                   >
                     {actionBusy
                       ? "Re-evaluating..."
@@ -686,16 +851,16 @@ export function RequestsPage() {
               )}
 
               {detail.request.state === "resolved" && (
-                <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
-                  <h3 className="text-sm font-semibold text-emerald-950">
+                <div className="space-y-3 rounded-[var(--cf-radius-lg)] border border-[var(--cf-success-border)] bg-[var(--cf-success-bg)] p-4">
+                  <h3 className="text-sm font-semibold text-[var(--cf-success-text)]">
                     Confirm Resolution or Reopen
                   </h3>
                   <div>
                     <label
                       htmlFor="requester-action-reason"
-                      className="block text-xs font-medium text-slate-700"
+                      className="block text-xs font-semibold text-[var(--cf-text-primary)]"
                     >
-                      Feedback / Reason
+                      Feedback / Reason *
                     </label>
                     <input
                       id="requester-action-reason"
@@ -703,7 +868,7 @@ export function RequestsPage() {
                       value={actionReason}
                       onChange={(e) => setActionReason(e.target.value)}
                       placeholder="e.g., Confirmed fixed, thank you"
-                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                      className="mt-1 block min-h-[36px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-2.5 py-1.5 text-sm"
                     />
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -711,7 +876,7 @@ export function RequestsPage() {
                       type="button"
                       disabled={actionBusy}
                       onClick={() => void handleRequesterAction("closed")}
-                      className="rounded-lg bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+                      className="min-h-[36px] rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-accent)] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60"
                     >
                       Confirm &amp; Close
                     </button>
@@ -719,7 +884,7 @@ export function RequestsPage() {
                       type="button"
                       disabled={actionBusy}
                       onClick={() => void handleRequesterAction("reopened")}
-                      className="rounded-lg border border-orange-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-orange-800 hover:bg-orange-50 disabled:opacity-60"
+                      className="min-h-[36px] rounded-[var(--cf-radius-md)] border border-orange-300 bg-[var(--cf-bg-surface)] px-3.5 py-1.5 text-xs font-semibold text-orange-800 hover:bg-orange-50 disabled:opacity-60"
                     >
                       Issue Persists — Reopen
                     </button>

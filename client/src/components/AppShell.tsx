@@ -1,159 +1,371 @@
-import type { ReactNode } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { useHealthStatus } from "../lib/useHealthStatus";
+import {
+  ChartBarIcon,
+  CloseIcon,
+  InboxIcon,
+  LogOutIcon,
+  MenuIcon,
+  OverviewIcon,
+  PlusIcon,
+  QueueIcon,
+  ShieldAlertIcon,
+} from "./Icons";
 
 interface AppShellProps {
   children: ReactNode;
 }
 
+const ROUTE_TITLES: Record<string, { full: string; short: string }> = {
+  "/": { full: "Operations Overview", short: "Overview" },
+  "/requests": { full: "Maintenance & IT Requests", short: "Requests" },
+  "/staff": { full: "Staff Queue & Triage", short: "Staff Queue" },
+  "/admin": { full: "Admin Operations Dashboard", short: "Admin Metrics" },
+  "/login": { full: "Sign In", short: "Sign In" },
+};
+
 export function AppShell({ children }: AppShellProps) {
   const { user, logout } = useAuth();
   const { health, loading: healthLoading, error: healthError } = useHealthStatus();
+  const location = useLocation();
+  const [drawerOpenPath, setDrawerOpenPath] = useState<string | null>(null);
+  const [healthOpenPath, setHealthOpenPath] = useState<string | null>(null);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
 
-  return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <a
-        href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-blue-600 focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg"
+  const drawerOpen = drawerOpenPath === location.pathname;
+  const healthOpen = healthOpenPath === location.pathname;
+  const pageHeading = ROUTE_TITLES[location.pathname] ?? {
+    full: "CampusFix",
+    short: "CampusFix",
+  };
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setDrawerOpenPath(null);
+        menuBtnRef.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerOpen]);
+
+  const navItems = [
+    {
+      to: "/",
+      label: "Overview",
+      end: true,
+      icon: OverviewIcon,
+      visible: Boolean(user),
+    },
+    {
+      to: "/requests",
+      label: "Requests",
+      end: false,
+      icon: InboxIcon,
+      visible: Boolean(user),
+    },
+    {
+      to: "/staff",
+      label: "Staff Queue",
+      end: false,
+      icon: QueueIcon,
+      visible: user?.role === "staff" || user?.role === "admin",
+    },
+    {
+      to: "/admin",
+      label: "Admin Dashboard",
+      end: false,
+      icon: ChartBarIcon,
+      visible: user?.role === "admin",
+    },
+  ].filter((item) => item.visible);
+
+  const healthBadge = (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() =>
+          setHealthOpenPath((prev) =>
+            prev === location.pathname ? null : location.pathname
+          )
+        }
+        aria-expanded={healthOpen}
+        aria-live="polite"
+        className="inline-flex min-h-[34px] items-center gap-2 rounded-full border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] px-3 py-1 text-xs font-medium text-[var(--cf-text-secondary)] hover:bg-[var(--cf-bg-subtle)]"
       >
-        Skip to main content
-      </a>
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <Link
-              to="/"
-              className="text-lg font-bold tracking-tight text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded"
-            >
-              CampusFix
-            </Link>
-            <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700">
-              Operations &amp; Service Agent
+        <span
+          aria-hidden="true"
+          className={`h-2 w-2 rounded-full ${
+            healthLoading
+              ? "bg-amber-400"
+              : health?.ok
+                ? "bg-emerald-500"
+                : "bg-rose-500"
+          }`}
+        />
+        <span className="whitespace-nowrap">
+          {healthLoading ? (
+            "Checking API..."
+          ) : health?.ok ? (
+            <>
+              API Online
+              <span className="hidden sm:inline"> ({health.ai.model})</span>
+            </>
+          ) : (
+            `API Offline${healthError ? `: ${healthError}` : ""}`
+          )}
+        </span>
+      </button>
+
+      {healthOpen && health && (
+        <div
+          role="dialog"
+          aria-label="System connectivity status"
+          className="absolute right-0 z-40 mt-2 w-72 rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-4 text-xs shadow-[var(--cf-shadow-md)]"
+        >
+          <div className="flex items-center justify-between">
+            <span className="font-semibold text-[var(--cf-text-primary)]">
+              Backend Readiness
             </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            <div
-              aria-live="polite"
-              className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1"
+            <button
+              type="button"
+              onClick={() => setHealthOpenPath(null)}
+              aria-label="Close system status"
+              className="rounded p-1 text-[var(--cf-text-muted)] hover:bg-[var(--cf-bg-subtle)]"
             >
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  healthLoading
-                    ? "bg-amber-400"
-                    : health?.ok
-                      ? "bg-emerald-500"
-                      : "bg-rose-500"
-                }`}
-              />
-              <span className="font-medium text-slate-700">
-                {healthLoading
-                  ? "Checking API..."
-                  : health?.ok
-                    ? `API Online (${health.ai.model})`
-                    : `API Offline${healthError ? `: ${healthError}` : ""}`}
-              </span>
-            </div>
-
-            {user && (
-              <div className="flex items-center gap-2">
-                <span className="rounded-md bg-slate-100 px-2.5 py-1 font-medium text-slate-800">
-                  {user.fullName} ·{" "}
-                  <span className="font-mono uppercase">{user.role}</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={logout}
-                  className="rounded-md border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-                >
-                  Sign out
-                </button>
-              </div>
-            )}
+              <CloseIcon className="h-3.5 w-3.5" />
+            </button>
           </div>
-        </div>
-
-        {user && (
-          <nav
-            aria-label="Primary navigation"
-            className="border-t border-slate-100 bg-slate-50/70"
-          >
-            <div className="mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 py-2 sm:px-6">
-              <NavLink
-                to="/"
-                end
-                className={({ isActive }) =>
-                  `rounded-md px-3 py-1.5 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                    isActive
-                      ? "bg-blue-600 text-white"
-                      : "text-slate-700 hover:bg-slate-200/70"
-                  }`
-                }
-              >
-                Overview
-              </NavLink>
-              <NavLink
-                to="/requests"
-                className={({ isActive }) =>
-                  `rounded-md px-3 py-1.5 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                    isActive
-                      ? "bg-blue-600 text-white"
-                      : "text-slate-700 hover:bg-slate-200/70"
-                  }`
-                }
-              >
-                Requests
-              </NavLink>
-              {(user.role === "staff" || user.role === "admin") && (
-                <NavLink
-                  to="/staff"
-                  className={({ isActive }) =>
-                    `rounded-md px-3 py-1.5 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                      isActive
-                        ? "bg-blue-600 text-white"
-                        : "text-slate-700 hover:bg-slate-200/70"
-                    }`
-                  }
-                >
-                  Staff Queue
-                </NavLink>
-              )}
-              {user.role === "admin" && (
-                <NavLink
-                  to="/admin"
-                  className={({ isActive }) =>
-                    `rounded-md px-3 py-1.5 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                      isActive
-                        ? "bg-blue-600 text-white"
-                        : "text-slate-700 hover:bg-slate-200/70"
-                    }`
-                  }
-                >
-                  Admin Dashboard
-                </NavLink>
-              )}
+          <dl className="mt-2.5 space-y-2 text-[var(--cf-text-secondary)]">
+            <div className="flex justify-between gap-2">
+              <dt className="text-[var(--cf-text-muted)]">Database</dt>
+              <dd className="font-medium capitalize">{health.database.status}</dd>
             </div>
-          </nav>
-        )}
-      </header>
+            <div className="flex justify-between gap-2">
+              <dt className="text-[var(--cf-text-muted)]">AI Classifier</dt>
+              <dd className="font-mono text-[11px]">
+                {health.ai.configured
+                  ? `${health.ai.model} (ready)`
+                  : "Deterministic fallback"}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-2">
+              <dt className="text-[var(--cf-text-muted)]">Environment</dt>
+              <dd className="font-mono">{health.environment}</dd>
+            </div>
+          </dl>
+        </div>
+      )}
+    </div>
+  );
 
-      <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
-        <div className="mx-auto max-w-6xl sm:px-2">
-          <strong>Safety Notice:</strong> CampusFix is a service-request
-          automation prototype. For immediate life-safety emergencies (fire, gas
-          leak, electrical shock, severe flooding), follow your institution&apos;s
-          official emergency and campus security procedures directly.
+  // Clean Public Entry / Login Shell
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-[var(--cf-bg-canvas)] text-[var(--cf-text-primary)]">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-[var(--cf-radius-md)] focus:bg-[var(--cf-brand-primary)] focus:px-3.5 py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg"
+        >
+          Skip to main content
+        </a>
+
+        <header className="border-b border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)]">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+            <Link to="/login" className="flex items-center gap-2.5 rounded">
+              <span className="flex h-8 w-8 items-center justify-center rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] text-xs font-bold text-white">
+                CF
+              </span>
+              <span>
+                <span className="block text-sm font-semibold text-[var(--cf-text-primary)]">
+                  CampusFix
+                </span>
+                <span className="block text-[11px] text-[var(--cf-text-muted)]">
+                  Maintenance &amp; IT Operations
+                </span>
+              </span>
+            </Link>
+            {healthBadge}
+          </div>
+        </header>
+
+        <main id="main-content" tabIndex={-1} className="focus:outline-none">
+          {children}
+        </main>
+      </div>
+    );
+  }
+
+  const sidebarContent = (
+    <div className="flex h-full flex-col justify-between gap-6">
+      <div className="space-y-6">
+        <Link
+          to="/"
+          className="flex items-center gap-2.5 rounded-[var(--cf-radius-md)] px-1 py-1"
+        >
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] text-xs font-bold text-white">
+            CF
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-semibold text-[var(--cf-text-primary)]">
+              CampusFix
+            </span>
+            <span className="block truncate text-[11px] text-[var(--cf-text-muted)]">
+              Service Operations
+            </span>
+          </span>
+        </Link>
+
+        <nav aria-label="Primary navigation" className="space-y-1">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) =>
+                  `flex min-h-[40px] items-center gap-2.5 rounded-[var(--cf-radius-md)] px-3 py-2 text-sm font-medium transition-colors ${
+                    isActive
+                      ? "bg-[var(--cf-bg-nav-active)] text-[var(--cf-brand-primary)] font-semibold"
+                      : "text-[var(--cf-text-secondary)] hover:bg-[var(--cf-bg-subtle)] hover:text-[var(--cf-text-primary)]"
+                  }`
+                }
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{item.label}</span>
+              </NavLink>
+            );
+          })}
+        </nav>
+
+        <div className="rounded-[var(--cf-radius-md)] border border-[var(--cf-warning-border)] bg-[var(--cf-warning-bg)] p-3 text-xs text-[var(--cf-warning-text)]">
+          <div className="flex items-center gap-1.5 font-semibold">
+            <ShieldAlertIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>Safety Escalation</span>
+          </div>
+          <p className="mt-1 leading-relaxed opacity-90">
+            For immediate hazards (fire, gas leak, shock, flooding), contact
+            campus emergency dispatch directly.
+          </p>
         </div>
       </div>
 
-      <main
-        id="main-content"
-        tabIndex={-1}
-        className="mx-auto max-w-6xl px-4 py-6 focus:outline-none sm:px-6"
+      <div className="space-y-3 border-t border-[var(--cf-border-default)] pt-4">
+        <div className="rounded-[var(--cf-radius-md)] bg-[var(--cf-bg-subtle)] px-3 py-2.5">
+          <p className="truncate text-xs font-semibold text-[var(--cf-text-primary)]">
+            {user.fullName}
+          </p>
+          <p className="mt-0.5 truncate font-mono text-[11px] uppercase text-[var(--cf-text-muted)]">
+            {user.role} · {user.queueScope ?? "own-requests"}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={logout}
+          className="flex min-h-[38px] w-full items-center justify-center gap-2 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-[var(--cf-bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--cf-text-secondary)] hover:bg-[var(--cf-bg-subtle)]"
+        >
+          <LogOutIcon className="h-3.5 w-3.5 shrink-0" />
+          <span>Sign out</span>
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-[var(--cf-bg-canvas)] text-[var(--cf-text-primary)] lg:flex">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-[var(--cf-radius-md)] focus:bg-[var(--cf-brand-primary)] focus:px-3.5 py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg"
       >
-        {children}
-      </main>
+        Skip to main content
+      </a>
+
+      {/* Desktop Sidebar */}
+      <aside className="hidden w-60 shrink-0 border-r border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-4 lg:sticky lg:top-0 lg:block lg:h-screen">
+        {sidebarContent}
+      </aside>
+
+      {/* Mobile / Tablet Slide-over Drawer */}
+      {drawerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mobile navigation"
+        >
+          <div
+            className="fixed inset-0 bg-slate-900/40"
+            onClick={() => setDrawerOpenPath(null)}
+          />
+          <div className="relative z-10 flex w-72 max-w-[85vw] flex-col border-r border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)] p-4 shadow-[var(--cf-shadow-md)]">
+            <div className="mb-2 flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawerOpenPath(null);
+                  menuBtnRef.current?.focus();
+                }}
+                aria-label="Close navigation menu"
+                className="flex h-9 w-9 items-center justify-center rounded-[var(--cf-radius-md)] text-[var(--cf-text-muted)] hover:bg-[var(--cf-bg-subtle)]"
+              >
+                <CloseIcon className="h-4 w-4" />
+              </button>
+            </div>
+            {sidebarContent}
+          </div>
+        </div>
+      )}
+
+      {/* Main Content Shell */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 border-b border-[var(--cf-border-default)] bg-[var(--cf-bg-surface)]/95 backdrop-blur-xs">
+          <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <button
+                ref={menuBtnRef}
+                type="button"
+                onClick={() => setDrawerOpenPath(location.pathname)}
+                aria-label="Open navigation menu"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] text-[var(--cf-text-secondary)] hover:bg-[var(--cf-bg-subtle)] lg:hidden"
+              >
+                <MenuIcon className="h-4 w-4" />
+              </button>
+              <span className="truncate text-sm font-semibold text-[var(--cf-text-primary)] sm:hidden">
+                {pageHeading.short}
+              </span>
+              <span className="hidden truncate text-base font-semibold text-[var(--cf-text-primary)] sm:inline">
+                {pageHeading.full}
+              </span>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              {location.pathname !== "/requests" && (
+                <Link
+                  to="/requests"
+                  className="hidden min-h-[34px] items-center gap-1.5 rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--cf-brand-primary-hover)] sm:inline-flex"
+                >
+                  <PlusIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span className="whitespace-nowrap">Report Issue</span>
+                </Link>
+              )}
+              {healthBadge}
+            </div>
+          </div>
+        </header>
+
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 focus:outline-none sm:px-6"
+        >
+          {children}
+        </main>
+      </div>
     </div>
   );
 }
