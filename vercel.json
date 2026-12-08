@@ -4,8 +4,8 @@
     "frontend": {
       "root": "client",
       "framework": "vite",
-      "installCommand": "npm install --prefix ..",
-      "buildCommand": "npm --prefix .. --workspace=@campusfix/shared run build && npm run build",
+      "installCommand": "cd .. && npm install --include=dev",
+      "buildCommand": "cd .. && npm --workspace=@campusfix/shared run build && npm --workspace=@campusfix/client run build",
       "outputDirectory": "dist",
       "rewrites": [
         {
@@ -18,8 +18,8 @@
       "root": "server",
       "framework": "express",
       "entrypoint": "src/index.ts",
-      "installCommand": "npm install --prefix ..",
-      "buildCommand": "npm --prefix .. --workspace=@campusfix/shared run build"
+      "installCommand": "cd .. && npm install --include=dev",
+      "buildCommand": "cd .. && npm --workspace=@campusfix/shared run build && npm --workspace=@campusfix/server run build"
     }
   },
   "rewrites": [
