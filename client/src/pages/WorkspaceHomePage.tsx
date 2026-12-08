@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { useHealthStatus } from "../lib/useHealthStatus";
 
@@ -16,7 +17,7 @@ export function WorkspaceHomePage({ sectionTitle }: WorkspaceHomePageProps) {
           {sectionTitle}
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Stage B, Batch 1 repository &amp; security foundation is active.
+          Campus maintenance and IT service-workflow automation platform.
           Authenticated role boundaries come exclusively from server-verified
           JWT claims.
         </p>
@@ -87,7 +88,7 @@ export function WorkspaceHomePage({ sectionTitle }: WorkspaceHomePageProps) {
                 <span className="font-medium">
                   {health.database.persistenceImplemented
                     ? "PostgreSQL active"
-                    : "In-memory auth only (DB persistence pending Batch 2)"}
+                    : "Database persistence unavailable on this server"}
                 </span>
               </li>
               <li>
@@ -95,23 +96,46 @@ export function WorkspaceHomePage({ sectionTitle }: WorkspaceHomePageProps) {
                 <span className="font-medium">
                   {health.ai.configured
                     ? `Key configured (${health.ai.model}; live call not probed by /health)`
-                    : `Not yet configured (${health.ai.model})`}
+                    : `Not configured (${health.ai.model}; deterministic fallback active)`}
                 </span>
               </li>
             </ul>
           )}
         </div>
 
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6">
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
           <h2 className="text-base font-semibold text-slate-900">
-            Maintenance &amp; IT Workflow (Empty State — Batch 2)
+            Authorized Workflows
           </h2>
           <p className="mt-2 text-sm text-slate-600">
-            No fake metrics or mock tickets are shown here. Ticket intake,
-            LangGraph + Gemini structured classification, deterministic policy
-            routing, human review queues, staff updates, and live DB-backed
-            admin counts will be wired in Batch 2 after migration review.
+            Submit campus maintenance and IT tickets, inspect LangGraph plans
+            and sanitized tool traces, review escalations, and monitor live
+            database-backed metrics.
           </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Link
+              to="/requests"
+              className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+            >
+              Open Requests Portal
+            </Link>
+            {(user?.role === "staff" || user?.role === "admin") && (
+              <Link
+                to="/staff"
+                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+              >
+                Open Staff Queue
+              </Link>
+            )}
+            {user?.role === "admin" && (
+              <Link
+                to="/admin"
+                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+              >
+                Open Admin Dashboard
+              </Link>
+            )}
+          </div>
         </div>
       </section>
     </div>

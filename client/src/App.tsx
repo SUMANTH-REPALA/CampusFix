@@ -5,6 +5,9 @@ import { AuthProvider } from "./context/AuthContext";
 import { useAuth } from "./context/useAuth";
 import { LoginPage } from "./pages/LoginPage";
 import { WorkspaceHomePage } from "./pages/WorkspaceHomePage";
+import { RequestsPage } from "./pages/RequestsPage";
+import { StaffQueuePage } from "./pages/StaffQueuePage";
+import { AdminDashboardPage } from "./pages/AdminDashboardPage";
 
 function LoginRedirectWrapper() {
   const { user } = useAuth();
@@ -25,7 +28,7 @@ export function App() {
               path="/"
               element={
                 <ProtectedRoute>
-                  <WorkspaceHomePage sectionTitle="CampusFix Workspace Overview" />
+                  <WorkspaceHomePage sectionTitle="CampusFix Operations Overview" />
                 </ProtectedRoute>
               }
             />
@@ -33,7 +36,7 @@ export function App() {
               path="/requests"
               element={
                 <ProtectedRoute>
-                  <WorkspaceHomePage sectionTitle="Maintenance & IT Requests (Batch 2)" />
+                  <RequestsPage />
                 </ProtectedRoute>
               }
             />
@@ -41,7 +44,7 @@ export function App() {
               path="/staff"
               element={
                 <ProtectedRoute allowedRoles={["staff", "admin"]}>
-                  <WorkspaceHomePage sectionTitle="Staff Queue & Updates (Batch 2)" />
+                  <StaffQueuePage />
                 </ProtectedRoute>
               }
             />
@@ -49,7 +52,7 @@ export function App() {
               path="/admin"
               element={
                 <ProtectedRoute allowedRoles={["admin"]}>
-                  <WorkspaceHomePage sectionTitle="Admin Operations Console (Batch 2)" />
+                  <AdminDashboardPage />
                 </ProtectedRoute>
               }
             />

@@ -79,7 +79,8 @@ export function createDatabasePool(
  * Distinguishes configured vs. actually connected without ever exposing credentials.
  */
 export function createDatabaseHealthChecker(
-  pool: Pool | null
+  pool: Pool | null,
+  persistenceImplemented = Boolean(pool)
 ): DatabaseHealthChecker {
   return async (): Promise<DatabaseHealthResult> => {
     if (!pool) {
@@ -99,7 +100,7 @@ export function createDatabaseHealthChecker(
         connected: true,
         status: "connected",
         engine: "postgresql",
-        persistenceImplemented: false,
+        persistenceImplemented,
       };
     } catch {
       return {
@@ -107,7 +108,7 @@ export function createDatabaseHealthChecker(
         connected: false,
         status: "unavailable",
         engine: "postgresql",
-        persistenceImplemented: false,
+        persistenceImplemented,
       };
     }
   };

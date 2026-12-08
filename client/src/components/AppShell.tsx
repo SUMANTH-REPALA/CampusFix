@@ -23,7 +23,7 @@ export function AppShell({ children }: AppShellProps) {
               CampusFix
             </Link>
             <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700">
-              Foundation Shell (Batch 1)
+              Operations &amp; Service Agent
             </span>
           </div>
 
@@ -97,7 +97,7 @@ export function AppShell({ children }: AppShellProps) {
                   }`
                 }
               >
-                Requests (Batch 2)
+                Requests
               </NavLink>
               {(user.role === "staff" || user.role === "admin") && (
                 <NavLink
@@ -110,7 +110,7 @@ export function AppShell({ children }: AppShellProps) {
                     }`
                   }
                 >
-                  Staff Queue (Batch 2)
+                  Staff Queue
                 </NavLink>
               )}
               {user.role === "admin" && (
@@ -124,7 +124,7 @@ export function AppShell({ children }: AppShellProps) {
                     }`
                   }
                 >
-                  Admin Console (Batch 2)
+                  Admin Dashboard
                 </NavLink>
               )}
             </div>
