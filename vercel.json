@@ -19,7 +19,7 @@
       "framework": "express",
       "entrypoint": "src/index.ts",
       "installCommand": "cd .. && npm install --include=dev",
-      "buildCommand": "cd .. && npm --workspace=@campusfix/shared run build && npm --workspace=@campusfix/server run build"
+      "buildCommand": "cd .. && npm --workspace=@campusfix/shared run build && npm --workspace=@campusfix/server run typecheck && rm -rf server/dist"
     }
   },
   "rewrites": [
