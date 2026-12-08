@@ -8,7 +8,6 @@ export interface AuthContextValue {
   error: string | null;
   login: (credentials: LoginRequest) => Promise<void>;
   loginDemo: (role: UserRole) => Promise<void>;
-  loginReviewerDemo: (role: UserRole, reviewerCode: string) => Promise<void>;
   logout: () => void;
   clearError: () => void;
 }

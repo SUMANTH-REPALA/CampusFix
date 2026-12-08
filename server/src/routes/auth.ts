@@ -114,7 +114,12 @@ export function createAuthRouter(config: AppConfig, store: AuthStore): Router {
 
   router.post("/demo", async (req, res, next) => {
     try {
-      if (config.NODE_ENV === "production" || !config.DEMO_SEED_PASSWORD) {
+      const canUseDirectDemo =
+        config.NODE_ENV === "production"
+          ? config.DEMO_LOGIN_ENABLED
+          : Boolean(config.DEMO_SEED_PASSWORD) || config.DEMO_LOGIN_ENABLED;
+
+      if (!canUseDirectDemo) {
         res.status(403).json({
           error: "Direct demo sign-in is disabled in this environment.",
         });
@@ -128,18 +133,20 @@ export function createAuthRouter(config: AppConfig, store: AuthStore): Router {
       }
 
       const user = await store.findByEmail(DEMO_EMAIL_BY_ROLE[parsed.data.role]);
-      if (!user || !user.isActive) {
+      if (!user || !user.isActive || user.role !== parsed.data.role) {
         res.status(401).json({ error: "Demo account is unavailable" });
         return;
       }
 
-      const validPassword = await verifyPassword(
-        config.DEMO_SEED_PASSWORD,
-        user.passwordHash
-      );
-      if (!validPassword) {
-        res.status(401).json({ error: "Demo credentials do not match" });
-        return;
+      if (config.NODE_ENV !== "production" && config.DEMO_SEED_PASSWORD) {
+        const validPassword = await verifyPassword(
+          config.DEMO_SEED_PASSWORD,
+          user.passwordHash
+        );
+        if (!validPassword) {
+          res.status(401).json({ error: "Demo credentials do not match" });
+          return;
+        }
       }
 
       const actor = {
@@ -149,7 +156,11 @@ export function createAuthRouter(config: AppConfig, store: AuthStore): Router {
         role: user.role,
         queueScope: user.queueScope,
       };
-      const token = await signAuthToken(actor, config.JWT_SECRET);
+      const token = await signAuthToken(
+        actor,
+        config.JWT_SECRET,
+        config.NODE_ENV === "production" ? "1h" : undefined
+      );
 
       res.status(200).json({ token, user: actor });
     } catch (err) {

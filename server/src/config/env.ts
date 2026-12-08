@@ -83,6 +83,16 @@ const OptionalPostgresUrl = z.preprocess(
     .optional()
 );
 
+const OptionalBooleanFlag = z.preprocess((v) => {
+  if (typeof v === "boolean") return v;
+  if (typeof v === "string") {
+    const norm = v.trim().toLowerCase();
+    if (norm === "" || norm === "false") return false;
+    if (norm === "true") return true;
+  }
+  return v;
+}, z.boolean().default(false));
+
 export const EnvSchema = z
   .object({
     NODE_ENV: z
@@ -103,15 +113,8 @@ export const EnvSchema = z
         .min(10, "DEMO_SEED_PASSWORD must be at least 10 characters")
         .optional()
     ),
-    REVIEWER_ACCESS_ENABLED: z.preprocess((v) => {
-      if (typeof v === "boolean") return v;
-      if (typeof v === "string") {
-        const norm = v.trim().toLowerCase();
-        if (norm === "" || norm === "false") return false;
-        if (norm === "true") return true;
-      }
-      return v;
-    }, z.boolean().default(false)),
+    DEMO_LOGIN_ENABLED: OptionalBooleanFlag,
+    REVIEWER_ACCESS_ENABLED: OptionalBooleanFlag,
     REVIEWER_ACCESS_CODE: z.preprocess(
       (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
       z

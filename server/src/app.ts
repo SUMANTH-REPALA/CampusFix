@@ -113,6 +113,7 @@ export function createApp(
   });
 
   app.use("/api/health", createHealthRouter(config, dbHealthChecker));
+  app.use("/api/auth/demo", reviewerAuthLimiter);
   app.use("/api/auth/reviewer-demo", reviewerAuthLimiter);
   app.use("/api/auth", authLimiter, createAuthRouter(config, authStore));
   app.use("/api/requests", apiLimiter, createRequestsRouter(config, requestsDeps));

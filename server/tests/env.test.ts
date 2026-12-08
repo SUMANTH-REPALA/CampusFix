@@ -131,9 +131,12 @@ describe("Environment configuration validation", () => {
       ...VALID_BASE,
       NODE_ENV: "production",
       DATABASE_URL: "postgresql://postgres:secret@db.example.supabase.co:6543/postgres",
+      DEMO_LOGIN_ENABLED: "true",
       REVIEWER_ACCESS_ENABLED: "true",
       REVIEWER_ACCESS_CODE: "R3v1ewer-Access-Code-Synthetic-32CharsMin!",
     });
+    expect(validCfg.DEMO_LOGIN_ENABLED).toBe(true);
+    expect(defaultCfg.DEMO_LOGIN_ENABLED).toBe(false);
     expect(validCfg.REVIEWER_ACCESS_ENABLED).toBe(true);
   });
 });

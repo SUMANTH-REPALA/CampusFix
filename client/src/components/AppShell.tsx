@@ -150,11 +150,11 @@ export function AppShell({ children }: AppShellProps) {
             ? "Connecting..."
             : health?.ok
               ? "Connected"
-              : `Offline${healthError ? `: ${healthError}` : ""}`}
+              : "Offline"}
         </span>
       </button>
 
-      {healthOpen && health && (
+      {healthOpen && (
         <div
           role="dialog"
           aria-label="System connectivity status"
@@ -173,18 +173,24 @@ export function AppShell({ children }: AppShellProps) {
               <CloseIcon className="h-3.5 w-3.5" />
             </button>
           </div>
-          <dl className="mt-2.5 space-y-2 text-[var(--cf-text-secondary)]">
-            <div className="flex justify-between gap-2">
-              <dt className="text-[var(--cf-text-muted)]">Database</dt>
-              <dd className="font-medium capitalize">{health.database.status}</dd>
-            </div>
-            <div className="flex justify-between gap-2">
-              <dt className="text-[var(--cf-text-muted)]">Routing</dt>
-              <dd className="font-medium">
-                {health.ai.configured ? "Smart Routing" : "Standard Rules"}
-              </dd>
-            </div>
-          </dl>
+          {health ? (
+            <dl className="mt-2.5 space-y-2 text-[var(--cf-text-secondary)]">
+              <div className="flex justify-between gap-2">
+                <dt className="text-[var(--cf-text-muted)]">Database</dt>
+                <dd className="font-medium capitalize">{health.database.status}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-[var(--cf-text-muted)]">Routing</dt>
+                <dd className="font-medium">
+                  {health.ai.configured ? "Smart Routing" : "Standard Rules"}
+                </dd>
+              </div>
+            </dl>
+          ) : (
+            <p className="mt-2.5 text-[var(--cf-text-muted)]">
+              {healthError ?? "Unable to reach service."}
+            </p>
+          )}
         </div>
       )}
     </div>

@@ -21,8 +21,7 @@ const DEMO_ROLES: readonly {
 ] as const;
 
 export function LoginPage() {
-  const { login, loginDemo, loginReviewerDemo, loading, error, clearError } =
-    useAuth();
+  const { login, loginDemo, loading, error, clearError } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const fromPath =
@@ -31,9 +30,6 @@ export function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [exploreOpen, setExploreOpen] = useState(false);
-  const [reviewerCode, setReviewerCode] = useState("");
-  const [showReviewerCode, setShowReviewerCode] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -60,20 +56,8 @@ export function LoginPage() {
   async function handleDemoLogin(role: UserRole) {
     clearError();
     setValidationError(null);
-    const trimmedCode = reviewerCode.trim();
-    if (!trimmedCode && !import.meta.env.DEV) {
-      setValidationError(
-        "Enter the reviewer access code to open a demo workspace."
-      );
-      return;
-    }
     try {
-      if (trimmedCode) {
-        await loginReviewerDemo(role, trimmedCode);
-        setReviewerCode("");
-      } else {
-        await loginDemo(role);
-      }
+      await loginDemo(role);
       navigate(fromPath, { replace: true });
     } catch {
       // AuthContext displays safe error message
@@ -173,83 +157,26 @@ export function LoginPage() {
         </form>
 
         <div className="mt-6 border-t border-[var(--cf-border-default)] pt-5">
-          <button
-            type="button"
-            aria-expanded={exploreOpen}
-            onClick={() => {
-              clearError();
-              setValidationError(null);
-              setExploreOpen((prev) => !prev);
-            }}
-            className="flex min-h-[40px] w-full items-center justify-between rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white/80 px-3.5 py-2 text-xs font-semibold text-[var(--cf-text-primary)] shadow-xs transition hover:border-[var(--cf-brand-primary)] hover:bg-white"
-          >
-            <span>Explore Demo</span>
-            <span className="text-[11px] font-medium text-[var(--cf-text-muted)]">
-              {exploreOpen ? "Hide" : "Reviewer & Roles"}
-            </span>
-          </button>
-
-          {exploreOpen && (
-            <div className="cf-glass-subtle mt-3 space-y-3 rounded-[var(--cf-radius-md)] p-3.5">
-              <div>
-                <label
-                  htmlFor="reviewer-access-code"
-                  className="block text-xs font-semibold text-[var(--cf-text-primary)]"
+          <p className="text-xs font-medium text-[var(--cf-text-muted)]">
+            Quick demo access
+          </p>
+          <div className="mt-2.5 grid grid-cols-3 gap-2.5">
+            {DEMO_ROLES.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.role}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => handleDemoLogin(item.role)}
+                  className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-white/85 px-3 py-2 text-xs font-semibold text-[var(--cf-text-primary)] shadow-xs transition hover:border-[var(--cf-brand-primary)] hover:bg-white disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  Reviewer Access Code
-                </label>
-                <div className="relative mt-1.5">
-                  <input
-                    id="reviewer-access-code"
-                    type={showReviewerCode ? "text" : "password"}
-                    autoComplete="off"
-                    value={reviewerCode}
-                    onChange={(e) => setReviewerCode(e.target.value)}
-                    placeholder={
-                      import.meta.env.DEV
-                        ? "Optional locally, or enter reviewer code"
-                        : "Enter reviewer access code"
-                    }
-                    className="block min-h-[38px] w-full rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white/90 py-1.5 pl-3 pr-9 text-xs text-[var(--cf-text-primary)] placeholder:text-[var(--cf-text-muted)] focus:border-[var(--cf-border-focus)] focus:bg-white focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowReviewerCode((prev) => !prev)}
-                    aria-label={
-                      showReviewerCode
-                        ? "Hide reviewer access code"
-                        : "Show reviewer access code"
-                    }
-                    className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-[var(--cf-text-muted)] hover:bg-slate-100 hover:text-[var(--cf-text-primary)]"
-                  >
-                    {showReviewerCode ? (
-                      <EyeOffIcon className="h-3.5 w-3.5" />
-                    ) : (
-                      <EyeIcon className="h-3.5 w-3.5" />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                {DEMO_ROLES.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <button
-                      key={item.role}
-                      type="button"
-                      disabled={loading}
-                      onClick={() => handleDemoLogin(item.role)}
-                      className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-default)] bg-white/85 px-3 py-2 text-xs font-semibold text-[var(--cf-text-primary)] shadow-xs transition hover:border-[var(--cf-brand-primary)] hover:bg-white disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      <Icon className="h-3.5 w-3.5 text-[var(--cf-brand-primary)]" />
-                      <span>{item.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+                  <Icon className="h-3.5 w-3.5 text-[var(--cf-brand-primary)]" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
     </div>

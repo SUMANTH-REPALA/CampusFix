@@ -321,6 +321,22 @@ describe("Authentication, JWT verification, and RBAC boundaries", () => {
       .post("/api/auth/demo")
       .send({ role: "admin" });
     expect(blockedProd.status).toBe(403);
+
+    const enabledProdConfig = parseEnv({
+      NODE_ENV: "production",
+      PORT: "4000",
+      CORS_ORIGIN: "http://localhost:5173",
+      JWT_SECRET: "prod-only-jwt-secret-that-is-at-least-32-chars",
+      DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:5432/postgres",
+      DEMO_LOGIN_ENABLED: "true",
+    });
+    const enabledProdApp = createApp(enabledProdConfig, { authStore: store });
+    const allowedProdAdmin = await request(enabledProdApp)
+      .post("/api/auth/demo")
+      .send({ role: "admin" });
+    expect(allowedProdAdmin.status).toBe(200);
+    expect(allowedProdAdmin.body.user.email).toBe("admin@campusfix.demo");
+    expect(allowedProdAdmin.body.user.role).toBe("admin");
   });
 
   it("enforces constantTimeSecretMatch across equal/unequal lengths and missing values", () => {

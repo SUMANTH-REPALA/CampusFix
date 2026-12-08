@@ -11,7 +11,6 @@ import {
   fetchCurrentUser,
   loginWithDemoRole,
   loginWithPassword,
-  loginWithReviewerDemo,
 } from "../lib/api";
 import { AuthContext, type AuthContextValue } from "./useAuth";
 
@@ -111,32 +110,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const loginReviewerDemo = useCallback(
-    async (role: UserRole, reviewerCode: string) => {
-      setLoading(true);
-      setError(null);
-      try {
-        const result = await loginWithReviewerDemo(role, reviewerCode);
-        skipNextVerifyTokenRef.current = result.token;
-        try {
-          window.sessionStorage.setItem(TOKEN_STORAGE_KEY, result.token);
-        } catch {
-          // fallback to in-memory session
-        }
-        setToken(result.token);
-        setUser(result.user);
-      } catch (err) {
-        const message =
-          err instanceof Error ? err.message : "Unable to verify reviewer access";
-        setError(message);
-        throw err;
-      } finally {
-        setLoading(false);
-      }
-    },
-    []
-  );
-
   const logout = useCallback(() => {
     skipNextVerifyTokenRef.current = null;
     try {
@@ -160,7 +133,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       error,
       login,
       loginDemo,
-      loginReviewerDemo,
       logout,
       clearError,
     }),
@@ -171,7 +143,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       error,
       login,
       loginDemo,
-      loginReviewerDemo,
       logout,
       clearError,
     ]
