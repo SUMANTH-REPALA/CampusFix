@@ -61,6 +61,32 @@ export function requireRoles(...allowedRoles: UserRole[]): RequestHandler {
 }
 
 /**
+ * Parses a user's queueScope claim into "*" (all queues), a non-empty list of queue names, or null.
+ */
+export function parseQueueScope(
+  queueScope: string | null | undefined
+): "*" | string[] | null {
+  if (!queueScope) {
+    return null;
+  }
+  const trimmed = queueScope.trim();
+  if (!trimmed) {
+    return null;
+  }
+  if (trimmed === "*") {
+    return "*";
+  }
+  const scopes = trimmed
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (scopes.includes("*")) {
+    return "*";
+  }
+  return scopes.length > 0 ? scopes : null;
+}
+
+/**
  * Deterministic server-side authorization helper for request ownership & queue scope.
  * Never trusts client-supplied role or ownership claims.
  */
@@ -75,10 +101,14 @@ export function canAccessRequestResource(
     return resource.requesterId === actor.id;
   }
   if (actor.role === "staff") {
-    if (!actor.queueScope || !resource.assignedQueue) {
+    const scope = parseQueueScope(actor.queueScope);
+    if (!scope) {
       return false;
     }
-    return actor.queueScope === "*" || actor.queueScope === resource.assignedQueue;
+    if (scope === "*") {
+      return true;
+    }
+    return Boolean(resource.assignedQueue && scope.includes(resource.assignedQueue));
   }
   return false;
 }

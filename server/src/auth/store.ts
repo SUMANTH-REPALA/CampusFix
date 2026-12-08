@@ -54,7 +54,14 @@ const SYNTHETIC_DEMO_USERS: readonly DemoAccountSpec[] = [
   {
     id: "00000000-0000-4000-8000-000000000102",
     email: "staff@campusfix.demo",
-    fullName: "Demo Facilities Technician",
+    fullName: "Demo Campus Technician",
+    role: "staff",
+    queueScope: "*",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000106",
+    email: "elecstaff@campusfix.demo",
+    fullName: "Demo Electrical Technician",
     role: "staff",
     queueScope: "facilities-electrical",
   },

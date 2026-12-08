@@ -24,14 +24,20 @@ export const RequestStateSchema = z.enum(REQUEST_STATES);
 export const ALLOWED_STATE_TRANSITIONS: Readonly<
   Record<RequestState, readonly RequestState[]>
 > = {
-  submitted: ["needs_clarification", "needs_human_review", "assigned"],
+  submitted: ["needs_clarification", "needs_human_review", "assigned", "closed"],
   needs_clarification: ["submitted", "needs_human_review", "closed"],
   needs_human_review: ["assigned", "needs_clarification", "closed"],
   assigned: ["in_progress", "needs_human_review", "closed"],
   in_progress: ["resolved", "needs_human_review", "assigned"],
   resolved: ["closed", "reopened"],
   closed: ["reopened"],
-  reopened: ["needs_human_review", "assigned"],
+  reopened: [
+    "needs_human_review",
+    "assigned",
+    "in_progress",
+    "needs_clarification",
+    "closed",
+  ],
 };
 
 export function isValidStateTransition(
@@ -184,6 +190,7 @@ export type HumanDecisionInput = z.infer<typeof HumanDecisionInputSchema>;
 export const StaffStatusUpdateInputSchema = z
   .object({
     nextState: z.enum([
+      "assigned",
       "in_progress",
       "resolved",
       "needs_human_review",
@@ -250,6 +257,7 @@ export const AuditEventRecordSchema = z.object({
   id: z.string(),
   requestId: z.string(),
   ticketCode: z.string().optional(),
+  requestTitle: z.string().optional(),
   actorId: z.string().nullable(),
   actorRole: z.enum(["requester", "staff", "admin", "system"]),
   fromState: RequestStateSchema.nullable(),

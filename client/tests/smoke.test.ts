@@ -41,6 +41,8 @@ describe("Client API & shared contract smoke test", () => {
     ]);
     expect(isValidStateTransition("needs_human_review", "assigned")).toBe(true);
     expect(isValidStateTransition("assigned", "resolved")).toBe(false);
+    expect(isValidStateTransition("reopened", "in_progress")).toBe(true);
+    expect(isValidStateTransition("closed", "reopened")).toBe(true);
     expect(
       CreateRequestInputSchema.safeParse({
         title: "Wi-Fi down",

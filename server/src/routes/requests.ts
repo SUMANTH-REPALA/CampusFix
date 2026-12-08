@@ -228,10 +228,24 @@ export function createRequestsRouter(
           reason,
         } = parsed.data;
 
+        const existingDetail =
+          await deps!.requestRepo.getAuthorizedRequestDetail(
+            req.auth!,
+            idParsed.data
+          );
+
+        const targetCategory =
+          overrideCategory ?? existingDetail.request.normalizedCategory;
+
         let resolvedQueue = overrideQueue;
-        if (!resolvedQueue && overrideCategory) {
-          const policy = await deps!.policyRepo.getByCategory(overrideCategory);
-          if (policy) {
+        if (
+          decision === "approve" &&
+          (!resolvedQueue ||
+            (resolvedQueue === "triage-human-review" &&
+              targetCategory !== "UNKNOWN"))
+        ) {
+          const policy = await deps!.policyRepo.getByCategory(targetCategory);
+          if (policy && policy.queueName !== "triage-human-review") {
             resolvedQueue = policy.queueName;
           }
         }
@@ -247,7 +261,7 @@ export function createRequestsRouter(
           actor: req.auth!,
           requestId: idParsed.data,
           nextState,
-          allowedFromStates: ["needs_human_review"],
+          allowedFromStates: ["needs_human_review", "reopened"],
           reason,
           overrideCategory,
           overridePriority,

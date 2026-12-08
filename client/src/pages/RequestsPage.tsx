@@ -37,6 +37,7 @@ import {
   USER_CLOSE_CHIPS,
   USER_REOPEN_CHIPS,
 } from "../lib/formatters";
+import { useAutoRefresh } from "../lib/useAutoRefresh";
 import { EmergencyNotice } from "../components/EmergencyNotice";
 import { CardSkeleton, EmptyState } from "../components/EmptyState";
 import { TicketStepper } from "../components/TicketStepper";
@@ -105,6 +106,7 @@ export function RequestsPage() {
   const [detail, setDetail] = useState<RequestDetailResponse | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const [detailRefreshTick, setDetailRefreshTick] = useState(0);
   const [copiedCode, setCopiedCode] = useState(false);
 
   const [title, setTitle] = useState("");
@@ -158,26 +160,36 @@ export function RequestsPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [drawerOpen]);
 
-  const loadList = useCallback(async () => {
-    if (!token) return;
-    setListLoading(true);
-    setListError(null);
-    try {
-      const items = await fetchRequests(token);
-      setRequests(items);
-      setSelectedId((prev) =>
-        prev && items.some((r) => r.id === prev)
-          ? prev
-          : (items[0]?.id ?? null)
-      );
-    } catch (err) {
-      setListError(
-        err instanceof Error ? err.message : "Failed to load requests"
-      );
-    } finally {
-      setListLoading(false);
-    }
-  }, [token]);
+  const loadList = useCallback(
+    async (silent = false) => {
+      if (!token) return;
+      if (!silent) {
+        setListLoading(true);
+      }
+      setListError(null);
+      try {
+        const items = await fetchRequests(token);
+        setRequests(items);
+        setSelectedId((prev) =>
+          prev && items.some((r) => r.id === prev)
+            ? prev
+            : (items[0]?.id ?? null)
+        );
+        setDetailRefreshTick((t) => t + 1);
+      } catch (err) {
+        if (!silent) {
+          setListError(
+            err instanceof Error ? err.message : "Failed to load requests"
+          );
+        }
+      } finally {
+        setListLoading(false);
+      }
+    },
+    [token]
+  );
+
+  useAutoRefresh(() => loadList(true), Boolean(token));
 
   useEffect(() => {
     if (!token) return;
@@ -228,7 +240,7 @@ export function RequestsPage() {
     return () => {
       cancelled = true;
     };
-  }, [token, selectedId]);
+  }, [token, selectedId, detailRefreshTick]);
 
   const filteredRequests = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -367,7 +379,11 @@ export function RequestsPage() {
       setLocationDetail("");
       setDescription("");
       setSelectedContextTags([]);
-      setSubmitMessage("Request submitted.");
+      setSubmitMessage(
+        created.duplicate
+          ? "Matched your recent identical request."
+          : "Request submitted."
+      );
       draftClientRequestIdRef.current = crypto.randomUUID();
       closeDrawer();
       await loadList();
@@ -741,13 +757,29 @@ export function RequestsPage() {
                   <h3 className="text-sm font-semibold text-[var(--cf-warning-text)]">
                     Additional Details Needed
                   </h3>
-                  {detail.request.missingInfo.length > 0 && (
-                    <ul className="list-inside list-disc text-xs text-[var(--cf-warning-text)]">
-                      {detail.request.missingInfo.map((msg, i) => (
-                        <li key={i}>{msg}</li>
-                      ))}
-                    </ul>
-                  )}
+                  {(() => {
+                    const latestClarifyAudit = [...detail.auditEvents]
+                      .reverse()
+                      .find((ev) => ev.toState === "needs_clarification");
+                    if (
+                      detail.request.missingInfo.length === 0 &&
+                      !latestClarifyAudit
+                    ) {
+                      return null;
+                    }
+                    return (
+                      <ul className="list-inside list-disc text-xs text-[var(--cf-warning-text)]">
+                        {detail.request.missingInfo.map((msg, i) => (
+                          <li key={`m-${i}`}>{msg}</li>
+                        ))}
+                        {latestClarifyAudit && (
+                          <li key="audit-clarify">
+                            {humanizeSystemText(latestClarifyAudit.reason)}
+                          </li>
+                        )}
+                      </ul>
+                    );
+                  })()}
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <label
@@ -859,6 +891,33 @@ export function RequestsPage() {
                       className="min-h-[36px] rounded-[var(--cf-radius-md)] border border-orange-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-orange-800 hover:bg-orange-50 disabled:opacity-60"
                     >
                       Reopen Issue
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Reopen option when previously closed issue recurs */}
+              {detail.request.state === "closed" && (
+                <div className="space-y-2.5 rounded-[var(--cf-radius-lg)] border border-[var(--cf-border-default)] bg-white/70 p-4">
+                  <h3 className="text-xs font-semibold text-[var(--cf-text-primary)]">
+                    Did this issue return?
+                  </h3>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <input
+                      id="requester-reopen-reason"
+                      type="text"
+                      value={actionReason}
+                      onChange={(e) => setActionReason(e.target.value)}
+                      placeholder="Describe why this issue needs follow-up..."
+                      className="min-h-[36px] flex-1 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white px-2.5 py-1.5 text-xs"
+                    />
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => void handleRequesterAction("reopened")}
+                      className="min-h-[36px] rounded-[var(--cf-radius-md)] border border-orange-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-orange-800 hover:bg-orange-50 disabled:opacity-60"
+                    >
+                      Reopen Request
                     </button>
                   </div>
                 </div>

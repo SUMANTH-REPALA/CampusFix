@@ -34,6 +34,7 @@ import {
   PRIORITY_WEIGHT,
   STAFF_REPAIR_TAGS,
 } from "../lib/formatters";
+import { useAutoRefresh } from "../lib/useAutoRefresh";
 import { AgentTracePanel } from "../components/AgentTracePanel";
 import { EmergencyNotice } from "../components/EmergencyNotice";
 import { CardSkeleton, EmptyState } from "../components/EmptyState";
@@ -94,6 +95,7 @@ export function StaffQueuePage() {
   const [detailTab, setDetailTab] = useState<StaffDetailTab>("actions");
   const [detail, setDetail] = useState<RequestDetailResponse | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailRefreshTick, setDetailRefreshTick] = useState(0);
   const [copiedCode, setCopiedCode] = useState(false);
 
   const [decision, setDecision] = useState<
@@ -138,30 +140,40 @@ export function StaffQueuePage() {
     }
   }
 
-  const loadQueue = useCallback(async () => {
-    if (!token) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const [items, policyList] = await Promise.all([
-        fetchRequests(token),
-        fetchPolicies(token).catch(() => [] as ServicePolicy[]),
-      ]);
-      setRequests(items);
-      setPolicies(policyList);
-      setSelectedId((prev) =>
-        prev && items.some((r) => r.id === prev)
-          ? prev
-          : (items[0]?.id ?? null)
-      );
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to load queue tickets"
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [token]);
+  const loadQueue = useCallback(
+    async (silent = false) => {
+      if (!token) return;
+      if (!silent) {
+        setLoading(true);
+      }
+      setError(null);
+      try {
+        const [items, policyList] = await Promise.all([
+          fetchRequests(token),
+          fetchPolicies(token).catch(() => [] as ServicePolicy[]),
+        ]);
+        setRequests(items);
+        setPolicies(policyList);
+        setSelectedId((prev) =>
+          prev && items.some((r) => r.id === prev)
+            ? prev
+            : (items[0]?.id ?? null)
+        );
+        setDetailRefreshTick((t) => t + 1);
+      } catch (err) {
+        if (!silent) {
+          setError(
+            err instanceof Error ? err.message : "Failed to load queue tickets"
+          );
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [token]
+  );
+
+  useAutoRefresh(() => loadQueue(true), Boolean(token));
 
   useEffect(() => {
     if (!token) return;
@@ -203,8 +215,15 @@ export function StaffQueuePage() {
         setDetail(res);
         setOverrideCategory(res.request.normalizedCategory);
         setOverridePriority(res.request.priority);
-        setOverrideQueue(res.request.assignedQueue ?? "");
-        if (res.request.state === "assigned") {
+        const matchedPol = policyByCategory.get(res.request.normalizedCategory);
+        const defaultTeam =
+          res.request.assignedQueue === "triage-human-review" &&
+          res.request.normalizedCategory !== "UNKNOWN" &&
+          matchedPol
+            ? matchedPol.queueName
+            : (res.request.assignedQueue ?? "");
+        setOverrideQueue(defaultTeam);
+        if (res.request.state === "assigned" || res.request.state === "reopened") {
           setNextState("in_progress");
         } else if (res.request.state === "in_progress") {
           setNextState("resolved");
@@ -221,7 +240,7 @@ export function StaffQueuePage() {
     return () => {
       cancelled = true;
     };
-  }, [token, selectedId]);
+  }, [token, selectedId, detailRefreshTick, policyByCategory]);
 
   const bucketCounts = useMemo(() => {
     let remaining = 0;
@@ -232,6 +251,7 @@ export function StaffQueuePage() {
         r.state === "needs_human_review" ||
         r.state === "assigned" ||
         r.state === "reopened" ||
+        r.state === "needs_clarification" ||
         r.state === "submitted"
       ) {
         remaining++;
@@ -252,6 +272,7 @@ export function StaffQueuePage() {
           r.state !== "needs_human_review" &&
           r.state !== "assigned" &&
           r.state !== "reopened" &&
+          r.state !== "needs_clarification" &&
           r.state !== "submitted"
         ) {
           return false;
@@ -331,7 +352,7 @@ export function StaffQueuePage() {
   }
 
   async function runQuickTransition(
-    targetState: "in_progress" | "resolved",
+    targetState: "in_progress" | "resolved" | "needs_human_review" | "closed",
     defaultReason: string
   ) {
     if (!token || !detail) return;
@@ -484,7 +505,7 @@ export function StaffQueuePage() {
           </div>
 
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            {user?.role === "admin" && (
+            {(user?.role === "admin" || user?.queueScope === "*") && (
               <select
                 id="staff-category-filter"
                 name="staffCategoryFilter"
@@ -744,12 +765,17 @@ export function StaffQueuePage() {
                     {detail.request.description}
                   </p>
 
-                  {/* 1-Click Start Work Quick Action when Assigned */}
-                  {detail.request.state === "assigned" && (
+                  {/* 1-Click Start Work Quick Action when Assigned or Reopened */}
+                  {(detail.request.state === "assigned" ||
+                    detail.request.state === "reopened") && (
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--cf-radius-lg)] border border-[var(--cf-info-border)] bg-[var(--cf-info-bg)] p-4">
                       <div className="flex items-center gap-2 text-xs font-semibold text-[var(--cf-info-text)]">
                         <WrenchIcon className="h-4 w-4" />
-                        <span>Ready to start repair</span>
+                        <span>
+                          {detail.request.state === "reopened"
+                            ? "Reopened by requester — resume repair"
+                            : "Ready to start repair"}
+                        </span>
                       </div>
                       <button
                         type="button"
@@ -757,7 +783,9 @@ export function StaffQueuePage() {
                         onClick={() =>
                           void runQuickTransition(
                             "in_progress",
-                            "Technician started active repair"
+                            detail.request.state === "reopened"
+                              ? "Technician resumed repair on reopened ticket"
+                              : "Technician started active repair"
                           )
                         }
                         className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--cf-brand-primary-hover)] disabled:opacity-60"
@@ -768,8 +796,49 @@ export function StaffQueuePage() {
                     </div>
                   )}
 
+                  {/* Fallback Triage Actions when waiting clarification or submitted */}
+                  {(detail.request.state === "needs_clarification" ||
+                    detail.request.state === "submitted") && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--cf-radius-lg)] border border-[var(--cf-warning-border)] bg-[var(--cf-warning-bg)] p-4">
+                      <p className="text-xs font-medium text-[var(--cf-warning-text)]">
+                        {detail.request.state === "needs_clarification"
+                          ? "Awaiting additional details from requester."
+                          : "Awaiting triage routing completion."}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={mutationBusy}
+                          onClick={() =>
+                            void runQuickTransition(
+                              "needs_human_review",
+                              "Escalated for supervisor review"
+                            )
+                          }
+                          className="min-h-[34px] rounded-[var(--cf-radius-md)] border border-[var(--cf-warning-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--cf-warning-text)] hover:bg-amber-50 disabled:opacity-60"
+                        >
+                          Move to Review
+                        </button>
+                        <button
+                          type="button"
+                          disabled={mutationBusy}
+                          onClick={() =>
+                            void runQuickTransition(
+                              "closed",
+                              "Closed incomplete request after review"
+                            )
+                          }
+                          className="min-h-[34px] rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--cf-text-secondary)] hover:bg-slate-50 disabled:opacity-60"
+                        >
+                          Close Invalid
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Review Gate Form */}
-                  {detail.request.state === "needs_human_review" && (
+                  {(detail.request.state === "needs_human_review" ||
+                    detail.request.state === "reopened") && (
                     <form
                       onSubmit={handleHumanDecision}
                       className="space-y-3.5 rounded-[var(--cf-radius-lg)] border border-[var(--cf-danger-border)] bg-[var(--cf-danger-bg)]/60 p-4 sm:p-5"

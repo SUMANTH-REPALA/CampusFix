@@ -42,7 +42,7 @@ describe("Authentication, JWT verification, and RBAC boundaries", () => {
   it("issues JWT for valid credentials and enforces allowed/denied role endpoints", async () => {
     const { config, store, app } = setupTestServer();
     const seeded = await seedDemoUsersIfEnabled(store, config);
-    expect(seeded).toBe(3);
+    expect(seeded).toBe(4);
 
     const loginRequester = await request(app)
       .post("/api/auth/login")
@@ -147,10 +147,23 @@ describe("Authentication, JWT verification, and RBAC boundaries", () => {
       });
     expect(otherCheck.status).toBe(403);
 
-    // Staff can access assigned queue only, denied other queues
-    const staffLogin = await request(app)
+    // All-queue Staff can access all queues; single-queue staff only own queue
+    const allStaffLogin = await request(app)
       .post("/api/auth/login")
       .send({ email: "staff@campusfix.demo", password: TEST_DEMO_PASS });
+    const allStaffToken = allStaffLogin.body.token as string;
+    const allStaffNetworkCheck = await request(app)
+      .post("/api/auth/scopes/ownership-check")
+      .set("Authorization", `Bearer ${allStaffToken}`)
+      .send({
+        requesterId: "00000000-0000-4000-8000-000000000999",
+        assignedQueue: "campus-it-network",
+      });
+    expect(allStaffNetworkCheck.status).toBe(200);
+
+    const staffLogin = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "elecstaff@campusfix.demo", password: TEST_DEMO_PASS });
     const staffToken = staffLogin.body.token as string;
 
     const allowedQueue = await request(app)

@@ -52,7 +52,7 @@ describe("LangGraph workflow, 6 typed tools, safety escalation, RBAC/IDOR, and l
 
     requesterToken = await login("requester@campusfix.demo");
     requester2Token = await login("requester2@campusfix.demo");
-    electricalStaffToken = await login("staff@campusfix.demo");
+    electricalStaffToken = await login("elecstaff@campusfix.demo");
     itStaffToken = await login("itstaff@campusfix.demo");
     adminToken = await login("admin@campusfix.demo");
   });
@@ -383,5 +383,116 @@ describe("LangGraph workflow, 6 typed tools, safety escalation, RBAC/IDOR, and l
         reason: "Should fail when state is already closed",
       });
     expect(offStateDecision.status).toBe(409);
+  });
+
+  it("connects cross-category User uploads to Staff/Admin queues and supports reopen recovery", async () => {
+    const config = parseEnv({
+      NODE_ENV: "test",
+      JWT_SECRET: TEST_JWT_SECRET,
+      DATABASE_URL: TEST_DB_URL,
+    });
+    const app = createApp(config, {
+      authStore: new PostgresUserRepository(pool),
+      dbPool: pool,
+    });
+
+    const staffAllLogin = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "staff@campusfix.demo", password: TEST_DEMO_PASSWORD });
+    expect(staffAllLogin.status).toBe(200);
+    const staffAllToken = staffAllLogin.body.token as string;
+
+    // Fallback mode without domain keywords must preserve IT_HARDWARE hint
+    const uniqueSuffix = crypto.randomUUID().slice(0, 6);
+    const created = await request(app)
+      .post("/api/requests")
+      .set("Authorization", `Bearer ${requesterToken}`)
+      .send({
+        title: `Podium display stays blank ${uniqueSuffix}`,
+        description: "Screen stays completely black before morning class.",
+        building: "Academic Block C",
+        locationDetail: "Room 305",
+        categoryHint: "IT_HARDWARE",
+        urgencyHint: "MEDIUM",
+      });
+    expect(created.status).toBe(201);
+    expect(created.body.request.normalizedCategory).toBe("IT_HARDWARE");
+    const reqId = created.body.request.id as string;
+
+    // Both primary Staff (queueScope="*") and Admin see the new IT_HARDWARE ticket immediately
+    const staffList = await request(app)
+      .get("/api/requests")
+      .set("Authorization", `Bearer ${staffAllToken}`);
+    expect(staffList.status).toBe(200);
+    expect(staffList.body.requests.some((r: { id: string }) => r.id === reqId)).toBe(
+      true
+    );
+
+    const adminDashboard = await request(app)
+      .get("/api/admin/dashboard")
+      .set("Authorization", `Bearer ${adminToken}`);
+    expect(adminDashboard.status).toBe(200);
+    expect(
+      adminDashboard.body.recentAuditEvents.some(
+        (ev: { requestId: string; requestTitle?: string }) =>
+          ev.requestId === reqId &&
+          typeof ev.requestTitle === "string" &&
+          ev.requestTitle.includes(uniqueSuffix)
+      )
+    ).toBe(true);
+
+    // Approving an escalated ticket routed to triage-human-review clears triage-human-review into its team queue
+    const approved = await request(app)
+      .post(`/api/requests/${reqId}/decision`)
+      .set("Authorization", `Bearer ${staffAllToken}`)
+      .send({
+        decision: "approve",
+        overrideCategory: "IT_HARDWARE",
+        overrideQueue: "triage-human-review",
+        reason: "Routing blank podium screen to IT Hardware Team",
+      });
+    expect(approved.status).toBe(200);
+    expect(approved.body.request.state).toBe("assigned");
+    expect(approved.body.request.assignedQueue).toBe("campus-it-hardware");
+
+    // Staff resolves -> Requester closes -> Requester reopens -> Staff resumes (reopened -> in_progress)
+    expect(
+      (
+        await request(app)
+          .post(`/api/requests/${reqId}/status`)
+          .set("Authorization", `Bearer ${staffAllToken}`)
+          .send({ nextState: "in_progress", reason: "Testing HDMI switcher" })
+      ).status
+    ).toBe(200);
+    expect(
+      (
+        await request(app)
+          .post(`/api/requests/${reqId}/status`)
+          .set("Authorization", `Bearer ${staffAllToken}`)
+          .send({ nextState: "resolved", reason: "Replaced cable" })
+      ).status
+    ).toBe(200);
+    expect(
+      (
+        await request(app)
+          .post(`/api/requests/${reqId}/requester-action`)
+          .set("Authorization", `Bearer ${requesterToken}`)
+          .send({ nextState: "closed", reason: "Worked briefly" })
+      ).status
+    ).toBe(200);
+
+    const reopened = await request(app)
+      .post(`/api/requests/${reqId}/requester-action`)
+      .set("Authorization", `Bearer ${requesterToken}`)
+      .send({ nextState: "reopened", reason: "Blank screen returned next class" });
+    expect(reopened.status).toBe(200);
+    expect(reopened.body.request.state).toBe("reopened");
+
+    const resumed = await request(app)
+      .post(`/api/requests/${reqId}/status`)
+      .set("Authorization", `Bearer ${staffAllToken}`)
+      .send({ nextState: "in_progress", reason: "Re-inspecting podium port" });
+    expect(resumed.status).toBe(200);
+    expect(resumed.body.request.state).toBe("in_progress");
   });
 });

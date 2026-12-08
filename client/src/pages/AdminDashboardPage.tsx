@@ -18,6 +18,7 @@ import {
   humanizeSystemText,
   PRIORITY_LABELS,
 } from "../lib/formatters";
+import { useAutoRefresh } from "../lib/useAutoRefresh";
 import {
   PriorityBadge,
   RequestStateBadge,
@@ -35,6 +36,7 @@ export function AdminDashboardPage() {
   const { token } = useAuth();
   const [metrics, setMetrics] = useState<AdminDashboardMetrics | null>(null);
   const [allTickets, setAllTickets] = useState<RequestRecord[]>([]);
+  const [escalatedTickets, setEscalatedTickets] = useState<RequestRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [auditFilter, setAuditFilter] = useState("");
@@ -44,11 +46,16 @@ export function AdminDashboardPage() {
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
-    Promise.all([fetchAdminDashboard(token), fetchRequests(token)])
-      .then(([dashboardData, ticketItems]) => {
+    Promise.all([
+      fetchAdminDashboard(token),
+      fetchRequests(token),
+      fetchRequests(token, { requiresHumanReview: true }),
+    ])
+      .then(([dashboardData, ticketItems, escalatedItems]) => {
         if (cancelled) return;
         setMetrics(dashboardData);
         setAllTickets(ticketItems);
+        setEscalatedTickets(escalatedItems);
         setSnapshotTimeMs(Date.now());
         setError(null);
         setLoading(false);
@@ -67,10 +74,25 @@ export function AdminDashboardPage() {
     };
   }, [token, refreshTick]);
 
-  const escalated = useMemo(
-    () => allTickets.filter((t) => t.state === "needs_human_review"),
-    [allTickets]
-  );
+  useAutoRefresh(() => {
+    setRefreshTick((t) => t + 1);
+  }, Boolean(token));
+
+  const escalated = useMemo(() => {
+    const byId = new Map<string, RequestRecord>();
+    for (const item of escalatedTickets) {
+      byId.set(item.id, item);
+    }
+    for (const item of allTickets) {
+      if (
+        item.state === "needs_human_review" ||
+        item.state === "reopened"
+      ) {
+        byId.set(item.id, item);
+      }
+    }
+    return [...byId.values()];
+  }, [escalatedTickets, allTickets]);
 
   const ageingBands = useMemo(() => {
     const openTickets = allTickets.filter(
@@ -569,6 +591,59 @@ export function AdminDashboardPage() {
         </div>
       </section>
 
+      {/* All Incoming & Latest Requests */}
+      <section className="cf-glass rounded-[var(--cf-radius-lg)] p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-[var(--cf-text-primary)]">
+            Recent Incoming Requests ({allTickets.length})
+          </h2>
+          <Link
+            to="/staff?tab=all"
+            className="text-xs font-semibold text-[var(--cf-brand-primary)] hover:underline whitespace-nowrap"
+          >
+            Open All Tickets
+          </Link>
+        </div>
+
+        {allTickets.length === 0 ? (
+          <div className="mt-4">
+            <EmptyState
+              title="No requests logged yet"
+              description="New requests submitted by users appear here immediately."
+            />
+          </div>
+        ) : (
+          <ul className="mt-4 grid gap-2.5 sm:grid-cols-2">
+            {allTickets.slice(0, 8).map((item) => (
+              <li key={item.id}>
+                <Link
+                  to={`/staff?ticket=${item.id}`}
+                  className="cf-glass-subtle flex flex-col gap-1.5 rounded-[var(--cf-radius-md)] p-3.5 text-xs transition hover:border-[var(--cf-brand-primary)] hover:bg-white/85"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <p className="min-w-0 flex-1 text-sm font-medium text-[var(--cf-text-primary)]">
+                      {item.title}
+                    </p>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <PriorityBadge priority={item.priority} />
+                      <RequestStateBadge state={item.state} />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--cf-text-muted)]">
+                    <span>
+                      {formatQueueLabel(item.assignedQueue)}, {item.building}
+                    </span>
+                    <span className="tabular-nums">
+                      {formatRelativeAge(item.createdAt)}
+                    </span>
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       {/* Service Policies */}
       <section className="cf-glass rounded-[var(--cf-radius-lg)] p-5">
         <h2 className="text-base font-semibold text-[var(--cf-text-primary)]">
@@ -686,7 +761,9 @@ export function AdminDashboardPage() {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-[var(--cf-text-primary)]">
-                      {formatStateLabel(ev.toState)}
+                      {ev.requestTitle
+                        ? `${ev.requestTitle} — ${formatStateLabel(ev.toState)}`
+                        : formatStateLabel(ev.toState)}
                     </span>
                     <div className="flex items-center gap-2 text-[var(--cf-text-muted)]">
                       <span className="rounded bg-white/80 px-1.5 py-0.5 font-medium">

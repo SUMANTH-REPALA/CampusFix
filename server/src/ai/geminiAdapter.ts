@@ -2,6 +2,7 @@ import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import {
   ClassificationOutputSchema,
+  ServiceCategorySchema,
   type ClassificationOutput,
   type RequestPriority,
   type ServiceCategory,
@@ -194,6 +195,13 @@ export function deterministicFallbackClassify(
     )
   ) {
     category = "FACILITIES_GENERAL";
+  } else if (request.categoryHint) {
+    const parsedHint = ServiceCategorySchema.safeParse(
+      request.categoryHint.trim().toUpperCase()
+    );
+    if (parsedHint.success && parsedHint.data !== "UNKNOWN") {
+      category = parsedHint.data;
+    }
   }
 
   let priority: RequestPriority = "MEDIUM";

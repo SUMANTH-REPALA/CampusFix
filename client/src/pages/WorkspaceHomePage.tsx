@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { RequestRecord, ServiceCategory } from "@campusfix/shared";
 import { useAuth } from "../context/useAuth";
 import { fetchRequests } from "../lib/api";
 import { formatRelativeAge, SERVICE_CATALOG } from "../lib/formatters";
+import { useAutoRefresh } from "../lib/useAutoRefresh";
 import {
   BuildingIcon,
   ElectricalIcon,
@@ -13,6 +14,7 @@ import {
   NetworkIcon,
   PlumbingIcon,
   PlusIcon,
+  RefreshIcon,
   ShieldAlertIcon,
 } from "../components/Icons";
 import {
@@ -43,6 +45,18 @@ export function WorkspaceHomePage({ sectionTitle }: WorkspaceHomePageProps) {
   const [tickets, setTickets] = useState<RequestRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const refreshHome = useCallback(async () => {
+    if (!token) return;
+    try {
+      const items = await fetchRequests(token);
+      setTickets(items);
+    } catch {
+      // Keep prior view on transient background refresh errors
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
   useEffect(() => {
     if (!token) return;
     let active = true;
@@ -60,6 +74,8 @@ export function WorkspaceHomePage({ sectionTitle }: WorkspaceHomePageProps) {
       active = false;
     };
   }, [token]);
+
+  useAutoRefresh(refreshHome, Boolean(token));
 
   const needsAttention = tickets.filter(
     (t) => t.state === "needs_clarification" || t.state === "resolved"
@@ -83,13 +99,23 @@ export function WorkspaceHomePage({ sectionTitle }: WorkspaceHomePageProps) {
             )}
           </div>
 
-          <Link
-            to="/requests?new=1"
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[var(--cf-brand-primary-hover)]"
-          >
-            <PlusIcon className="h-4 w-4 shrink-0" />
-            <span className="whitespace-nowrap">New Request</span>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void refreshHome()}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white/80 px-3 py-2 text-xs font-semibold text-[var(--cf-text-secondary)] transition hover:bg-white"
+            >
+              <RefreshIcon className="h-3.5 w-3.5" />
+              <span>Refresh</span>
+            </button>
+            <Link
+              to="/requests?new=1"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[var(--cf-brand-primary-hover)]"
+            >
+              <PlusIcon className="h-4 w-4 shrink-0" />
+              <span className="whitespace-nowrap">New Request</span>
+            </Link>
+          </div>
         </div>
       </section>
 

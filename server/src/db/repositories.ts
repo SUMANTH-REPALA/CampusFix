@@ -16,7 +16,10 @@ import {
   type UserRole,
 } from "@campusfix/shared";
 import type { AuthStore, StoredUser } from "../auth/store.js";
-import { canAccessRequestResource } from "../middleware/auth.js";
+import {
+  canAccessRequestResource,
+  parseQueueScope,
+} from "../middleware/auth.js";
 
 interface UserRow {
   id: string;
@@ -71,6 +74,7 @@ interface AuditRow {
   id: string;
   request_id: string;
   ticket_code?: string;
+  request_title?: string;
   actor_id: string | null;
   actor_role: "requester" | "staff" | "admin" | "system";
   from_state: RequestState | null;
@@ -171,6 +175,7 @@ function mapAuditRow(row: AuditRow): AuditEventRecord {
     id: row.id,
     requestId: row.request_id,
     ticketCode: row.ticket_code,
+    requestTitle: row.request_title,
     actorId: row.actor_id,
     actorRole: row.actor_role,
     fromState: row.from_state,
@@ -715,12 +720,13 @@ export class PostgresRequestRepository {
       values.push(actor.id);
       conditions.push(`r.requester_id = $${values.length}`);
     } else if (actor.role === "staff") {
-      if (!actor.queueScope) {
+      const scope = parseQueueScope(actor.queueScope);
+      if (!scope) {
         return [];
       }
-      if (actor.queueScope !== "*") {
-        values.push(actor.queueScope);
-        conditions.push(`r.assigned_queue = $${values.length}`);
+      if (scope !== "*") {
+        values.push(scope);
+        conditions.push(`r.assigned_queue = ANY($${values.length}::text[])`);
       }
     }
 
@@ -749,7 +755,7 @@ export class PostgresRequestRepository {
        FROM public.requests r
        JOIN public.user_profiles u ON u.id = r.requester_id
        ${whereSql}
-       ORDER BY r.created_at DESC
+       ORDER BY GREATEST(r.updated_at, r.created_at) DESC, r.created_at DESC
        LIMIT 200`,
       values
     );
@@ -841,7 +847,7 @@ export class PostgresRequestRepository {
         `SELECT priority, count(*)::text AS cnt FROM public.requests GROUP BY priority`
       ),
       this.pool.query<AuditRow>(
-        `SELECT a.*, r.ticket_code
+        `SELECT a.*, r.ticket_code, r.title AS request_title
          FROM public.request_audit_events a
          JOIN public.requests r ON r.id = a.request_id
          ORDER BY a.created_at DESC

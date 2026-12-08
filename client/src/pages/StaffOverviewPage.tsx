@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import type { RequestRecord, ServicePolicy } from "@campusfix/shared";
 import { useAuth } from "../context/useAuth";
@@ -9,10 +9,12 @@ import {
   formatRelativeAge,
   PRIORITY_WEIGHT,
 } from "../lib/formatters";
+import { useAutoRefresh } from "../lib/useAutoRefresh";
 import {
   CheckCircleIcon,
   ClockIcon,
   QueueIcon,
+  RefreshIcon,
   ShieldAlertIcon,
   WrenchIcon,
 } from "../components/Icons";
@@ -24,6 +26,26 @@ export function StaffOverviewPage() {
   const [tickets, setTickets] = useState<RequestRecord[]>([]);
   const [policies, setPolicies] = useState<ServicePolicy[]>([]);
   const [loading, setLoading] = useState(true);
+
+  const loadOverview = useCallback(
+    async (silent = false) => {
+      if (!token) return;
+      if (!silent) setLoading(true);
+      try {
+        const [items, pols] = await Promise.all([
+          fetchRequests(token),
+          fetchPolicies(token).catch(() => [] as ServicePolicy[]),
+        ]);
+        setTickets(items);
+        setPolicies(pols);
+      } catch {
+        // Ignore silent background polling failure
+      } finally {
+        setLoading(false);
+      }
+    },
+    [token]
+  );
 
   useEffect(() => {
     if (!token) return;
@@ -47,15 +69,22 @@ export function StaffOverviewPage() {
     };
   }, [token]);
 
+  useAutoRefresh(() => loadOverview(true), Boolean(token));
+
   const policyByCategory = useMemo(
     () => new Map(policies.map((p) => [p.category, p])),
     [policies]
   );
 
   const buckets = useMemo(() => {
-    const review = tickets.filter((t) => t.state === "needs_human_review");
+    const review = tickets.filter(
+      (t) => t.state === "needs_human_review" || t.state === "reopened"
+    );
     const queued = tickets.filter(
-      (t) => t.state === "assigned" || t.state === "reopened"
+      (t) =>
+        t.state === "assigned" ||
+        t.state === "needs_clarification" ||
+        t.state === "submitted"
     );
     const active = tickets.filter((t) => t.state === "in_progress");
     const cleared = tickets.filter(
@@ -89,13 +118,23 @@ export function StaffOverviewPage() {
               </p>
             )}
           </div>
-          <Link
-            to="/staff"
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[var(--cf-brand-primary-hover)]"
-          >
-            <QueueIcon className="h-4 w-4 shrink-0" />
-            <span>Open Work Queue</span>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void loadOverview(false)}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--cf-radius-md)] border border-[var(--cf-border-strong)] bg-white/80 px-3 py-2 text-xs font-semibold text-[var(--cf-text-secondary)] transition hover:bg-white"
+            >
+              <RefreshIcon className="h-3.5 w-3.5" />
+              <span>Refresh</span>
+            </button>
+            <Link
+              to="/staff"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--cf-radius-md)] bg-[var(--cf-brand-primary)] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[var(--cf-brand-primary-hover)]"
+            >
+              <QueueIcon className="h-4 w-4 shrink-0" />
+              <span>Open Work Queue</span>
+            </Link>
+          </div>
         </div>
 
         <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
