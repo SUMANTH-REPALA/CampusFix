@@ -247,6 +247,7 @@ export function createRequestsRouter(
           actor: req.auth!,
           requestId: idParsed.data,
           nextState,
+          allowedFromStates: ["needs_human_review"],
           reason,
           overrideCategory,
           overridePriority,

@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import {
   CreateRequestInputSchema,
   REQUEST_PRIORITIES,
@@ -75,6 +81,7 @@ export function RequestsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
+  const draftClientRequestIdRef = useRef<string>(crypto.randomUUID());
 
   const [clarifyBuilding, setClarifyBuilding] = useState("");
   const [clarifyLocation, setClarifyLocation] = useState("");
@@ -164,6 +171,7 @@ export function RequestsPage() {
     setDescription(preset.description);
     setSubmitError(null);
     setSubmitMessage(null);
+    draftClientRequestIdRef.current = crypto.randomUUID();
   }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -179,7 +187,7 @@ export function RequestsPage() {
       categoryHint: categoryHint || undefined,
       urgencyHint,
       description,
-      clientRequestId: crypto.randomUUID(),
+      clientRequestId: draftClientRequestIdRef.current,
     };
 
     const parsed = CreateRequestInputSchema.safeParse(payload);
@@ -202,6 +210,7 @@ export function RequestsPage() {
       setSubmitMessage(
         `Ticket ${created.request.ticketCode} persisted (${created.request.state}).`
       );
+      draftClientRequestIdRef.current = crypto.randomUUID();
       await loadList();
     } catch (err) {
       setSubmitError(

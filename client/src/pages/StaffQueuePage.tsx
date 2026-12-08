@@ -308,7 +308,12 @@ export function StaffQueuePage() {
                 <li key={item.id}>
                   <button
                     type="button"
-                    onClick={() => setSelectedId(item.id)}
+                    onClick={() => {
+                      setMutationError(null);
+                      setMutationSuccess(null);
+                      setDetailLoading(true);
+                      setSelectedId(item.id);
+                    }}
                     className={`w-full rounded-xl border p-3.5 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                       active
                         ? "border-blue-600 bg-blue-50/50"

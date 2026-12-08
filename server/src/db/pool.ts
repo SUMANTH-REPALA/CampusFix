@@ -108,7 +108,7 @@ export function createDatabaseHealthChecker(
         connected: false,
         status: "unavailable",
         engine: "postgresql",
-        persistenceImplemented,
+        persistenceImplemented: false,
       };
     }
   };

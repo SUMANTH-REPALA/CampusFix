@@ -110,6 +110,7 @@ export const UpdateRequestStatusToolInputSchema = z.object({
   actor: AuthUserSchema,
   requestId: z.string().uuid(),
   nextState: RequestStateSchema,
+  allowedFromStates: z.array(RequestStateSchema).optional(),
   reason: z.string().min(3).max(500),
   overrideCategory: ServiceCategorySchema.optional(),
   overridePriority: RequestPrioritySchema.optional(),
@@ -238,35 +239,11 @@ export function createCampusFixTools(
     async createRequest(rawInput) {
       const input = CreateRequestToolInputSchema.parse(rawInput);
       const startedAt = Date.now();
-      const existing = await deps.requestRepo.findDuplicateRequest({
-        requesterId: input.requesterId,
-        title: input.title,
-        building: input.building,
-        clientRequestId: input.clientRequestId,
-      });
+      const { request: resultReq, duplicate } =
+        await deps.requestRepo.findOrCreateRequestWithAudit(input);
 
-      if (existing) {
-        return {
-          output: { request: existing, duplicate: true },
-          sanitizedInputSummary: {
-            requesterRole: input.requesterRole,
-            building: input.building,
-            hasClientRequestId: Boolean(input.clientRequestId),
-          },
-          observedResultSummary: {
-            requestId: existing.id,
-            ticketCode: existing.ticketCode,
-            state: existing.state,
-            duplicate: true,
-          },
-          status: "success",
-          durationMs: Math.max(1, Date.now() - startedAt),
-        };
-      }
-
-      const created = await deps.requestRepo.createRequestWithAudit(input);
       return {
-        output: { request: created, duplicate: false },
+        output: { request: resultReq, duplicate },
         sanitizedInputSummary: {
           requesterRole: input.requesterRole,
           building: input.building,
@@ -274,10 +251,10 @@ export function createCampusFixTools(
           hasClientRequestId: Boolean(input.clientRequestId),
         },
         observedResultSummary: {
-          requestId: created.id,
-          ticketCode: created.ticketCode,
-          state: created.state,
-          duplicate: false,
+          requestId: resultReq.id,
+          ticketCode: resultReq.ticketCode,
+          state: resultReq.state,
+          duplicate,
         },
         status: "success",
         durationMs: Math.max(1, Date.now() - startedAt),

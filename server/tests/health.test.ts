@@ -2,6 +2,7 @@ import { Client } from "pg";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
+import { assertProductionDatabaseReady } from "../src/index.js";
 import { parseEnv } from "../src/config/env.js";
 import {
   createDatabaseHealthChecker,
@@ -96,6 +97,35 @@ describe("GET /api/health", () => {
     expect(unavailableRes.body.database.configured).toBe(true);
     expect(unavailableRes.body.database.connected).toBe(false);
     expect(unavailableRes.body.database.status).toBe("unavailable");
+    expect(unavailableRes.body.database.persistenceImplemented).toBe(false);
     expect(JSON.stringify(unavailableRes.body)).not.toContain(secretPassword);
+  });
+
+  it("fails closed in production mode when database is missing or unavailable", async () => {
+    const prodConfig = parseEnv({
+      NODE_ENV: "production",
+      PORT: "4000",
+      CORS_ORIGIN: "https://campusfix.example.com",
+      JWT_SECRET: "prod-only-jwt-secret-that-is-at-least-32-chars",
+      DATABASE_URL: "postgresql://postgres:secret@db.example.supabase.co:5432/postgres",
+    });
+
+    const unconfiguredProdApp = createApp(prodConfig);
+    const unconfiguredRes = await request(unconfiguredProdApp).get("/api/health");
+    expect(unconfiguredRes.status).toBe(200);
+    expect(unconfiguredRes.body.ok).toBe(false);
+    expect(unconfiguredRes.body.database.persistenceImplemented).toBe(false);
+
+    await expect(
+      assertProductionDatabaseReady(prodConfig, null)
+    ).rejects.toThrow(/DATABASE_URL is required in production/i);
+
+    await expect(
+      assertProductionDatabaseReady(prodConfig, {
+        query: async () => {
+          throw new Error("connection failed");
+        },
+      } as never)
+    ).rejects.toThrow(/SELECT 1/i);
   });
 });

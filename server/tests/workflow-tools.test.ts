@@ -305,4 +305,83 @@ describe("LangGraph workflow, 6 typed tools, safety escalation, RBAC/IDOR, and l
       .set("Authorization", `Bearer ${adminToken}`);
     expect(badIdRes.status).toBe(400);
   });
+
+  it("escalates low-confidence predictions, supports admin rejection, blocks /decision off-state, and deduplicates concurrent requests", async () => {
+    const lowConfRunner: GeminiInteractionRunner = {
+      async createStructuredInteraction() {
+        return {
+          outputText: JSON.stringify({
+            category: "FACILITIES_GENERAL",
+            summary: "Unclear noise complaint near annex.",
+            priority: "LOW",
+            confidence: 0.42,
+            rationale: "Description is ambiguous.",
+            missingInfo: [],
+            abstain: false,
+            needsReview: false,
+            safetySignals: [],
+          }),
+        };
+      },
+    };
+
+    const config = parseEnv({
+      NODE_ENV: "test",
+      JWT_SECRET: TEST_JWT_SECRET,
+      DATABASE_URL: TEST_DB_URL,
+    });
+    const app = createApp(config, {
+      authStore: new PostgresUserRepository(pool),
+      dbPool: pool,
+      geminiRunner: lowConfRunner,
+    });
+
+    const cid = crypto.randomUUID();
+    const payload = {
+      title: `Concurrent low-confidence check ${cid.slice(0, 6)}`,
+      description: "Periodic humming noise heard near ground floor annex.",
+      building: "Annex Wing",
+      locationDetail: "Corridor 1",
+      clientRequestId: cid,
+    };
+
+    const [rA, rB] = await Promise.all([
+      request(app)
+        .post("/api/requests")
+        .set("Authorization", `Bearer ${requesterToken}`)
+        .send(payload),
+      request(app)
+        .post("/api/requests")
+        .set("Authorization", `Bearer ${requesterToken}`)
+        .send(payload),
+    ]);
+
+    const statuses = [rA.status, rB.status].sort();
+    expect(statuses).toEqual([200, 201]);
+    expect(rA.body.request.id).toBe(rB.body.request.id);
+    expect(rA.body.request.state).toBe("needs_human_review");
+
+    const reqId = rA.body.request.id as string;
+
+    // Admin rejects duplicate/invalid escalated request -> closed
+    const rejectRes = await request(app)
+      .post(`/api/requests/${reqId}/decision`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        decision: "reject",
+        reason: "Duplicate facility check already handled in scheduled sweep",
+      });
+    expect(rejectRes.status).toBe(200);
+    expect(rejectRes.body.request.state).toBe("closed");
+
+    // Calling /decision on non-needs_human_review ticket returns 409
+    const offStateDecision = await request(app)
+      .post(`/api/requests/${reqId}/decision`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        decision: "reject",
+        reason: "Should fail when state is already closed",
+      });
+    expect(offStateDecision.status).toBe(409);
+  });
 });

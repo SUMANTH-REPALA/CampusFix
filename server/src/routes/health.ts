@@ -12,8 +12,12 @@ export function createHealthRouter(
   router.get("/", async (_req, res, next) => {
     try {
       const db = await checkDatabaseHealth();
+      const isHealthy =
+        config.NODE_ENV === "production"
+          ? db.status === "connected"
+          : db.status !== "unavailable";
       const payload: HealthResponse = HealthResponseSchema.parse({
-        ok: db.status !== "unavailable",
+        ok: isHealthy,
         service: "campusfix-api",
         environment: config.NODE_ENV,
         timestamp: new Date().toISOString(),

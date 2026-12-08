@@ -1,4 +1,7 @@
-import { parseEnv } from "./config/env.js";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import type { Pool } from "pg";
+import { parseEnv, type AppConfig } from "./config/env.js";
 import {
   InMemoryAuthStore,
   seedDemoUsersIfEnabled,
@@ -14,9 +17,35 @@ import { PostgresUserRepository } from "./db/repositories.js";
 import { seedCampusFixLocalDatabase } from "./db/seed.js";
 import { createApp } from "./app.js";
 
+/**
+ * Enforces fail-closed PostgreSQL persistence readiness in production mode.
+ * Production deployments must never silently fall back to InMemoryAuthStore or unavailable DB.
+ */
+export async function assertProductionDatabaseReady(
+  config: Pick<AppConfig, "NODE_ENV">,
+  dbPool: Pool | null
+): Promise<void> {
+  if (config.NODE_ENV !== "production") {
+    return;
+  }
+  if (!dbPool) {
+    throw new Error(
+      "DATABASE_URL is required in production mode; refusing in-memory fallback."
+    );
+  }
+  try {
+    await dbPool.query("SELECT 1");
+  } catch {
+    throw new Error(
+      "PostgreSQL connectivity check (SELECT 1) failed during production startup."
+    );
+  }
+}
+
 async function bootstrap(): Promise<void> {
   const config = parseEnv(process.env);
   const dbPool = createDatabasePool(config);
+  await assertProductionDatabaseReady(config, dbPool);
   const dbHealthChecker = createDatabaseHealthChecker(dbPool, Boolean(dbPool));
 
   let authStore: AuthStore;
@@ -69,9 +98,14 @@ async function bootstrap(): Promise<void> {
   });
 }
 
-bootstrap().catch((err: unknown) => {
-  const message =
-    err instanceof Error ? err.message : "Failed to start server";
-  console.error(`[campusfix-api] startup failed: ${message}`);
-  process.exit(1);
-});
+const entryFile = process.argv[1] ? path.resolve(process.argv[1]) : "";
+const currentFile = fileURLToPath(import.meta.url);
+
+if (entryFile === currentFile) {
+  bootstrap().catch((err: unknown) => {
+    const message =
+      err instanceof Error ? err.message : "Failed to start server";
+    console.error(`[campusfix-api] startup failed: ${message}`);
+    process.exit(1);
+  });
+}

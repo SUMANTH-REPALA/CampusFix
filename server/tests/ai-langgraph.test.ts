@@ -98,4 +98,77 @@ describe("Gemini adapter (mocked) and LangGraph.js foundation", () => {
     expect(out.readyForBatch2Workflow).toBe(true);
     expect(out.planSteps.length).toBeGreaterThanOrEqual(2);
   });
+
+  it("retries transient provider timeout once and falls back deterministically when retries exhaust", async () => {
+    let transientCalls = 0;
+    const recoveringAdapter = new GeminiClassificationAdapter({
+      model: "gemini-3.8-flash",
+      timeoutMs: 30,
+      maxRetries: 1,
+      retryDelayMs: 5,
+      runner: {
+        async createStructuredInteraction({ signal }) {
+          transientCalls += 1;
+          if (transientCalls === 1) {
+            return await new Promise((_, reject) => {
+              signal.addEventListener("abort", () => {
+                reject(new Error("Request aborted due to timeout"));
+              });
+            });
+          }
+          return {
+            outputText: JSON.stringify({
+              category: "HVAC",
+              summary: "AC vent condensation leak in Lab 104.",
+              priority: "MEDIUM",
+              confidence: 0.88,
+              rationale: "Specific HVAC issue and room.",
+              missingInfo: [],
+              abstain: false,
+              needsReview: false,
+              safetySignals: [],
+            }),
+          };
+        },
+      },
+    });
+
+    const recovered = await recoveringAdapter.classifyWithFallback({
+      title: "AC drip in Lab 104",
+      building: "Engineering Block",
+      locationDetail: "Lab 104",
+      description: "Water dripping from HVAC supply duct in Lab 104.",
+    });
+    expect(recovered.usedFallback).toBe(false);
+    expect(recovered.attempts).toBe(2);
+    expect(recovered.classification.category).toBe("HVAC");
+
+    const alwaysTimingOutAdapter = new GeminiClassificationAdapter({
+      model: "gemini-3.8-flash",
+      timeoutMs: 25,
+      maxRetries: 1,
+      retryDelayMs: 5,
+      runner: {
+        async createStructuredInteraction({ signal }) {
+          return await new Promise((_, reject) => {
+            signal.addEventListener("abort", () => {
+              reject(new Error("Request aborted due to timeout"));
+            });
+          });
+        },
+      },
+    });
+
+    const fallbackRes = await alwaysTimingOutAdapter.classifyWithFallback({
+      title: "AC drip in Lab 104",
+      building: "Engineering Block",
+      locationDetail: "Lab 104",
+      description: "Water dripping from HVAC supply duct in Lab 104.",
+    });
+    expect(fallbackRes.usedFallback).toBe(true);
+    expect(fallbackRes.attempts).toBe(2);
+    expect(fallbackRes.classification.abstain).toBe(true);
+    expect(fallbackRes.classification.needsReview).toBe(true);
+    expect(fallbackRes.errorSummary).toMatch(/timeout|abort/i);
+  });
 });

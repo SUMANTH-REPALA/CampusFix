@@ -341,6 +341,7 @@ export interface UpdateStateParams {
   requestId: string;
   actor: AuthUser;
   nextState: RequestState;
+  allowedFromStates?: readonly RequestState[];
   reason: string;
   overrideCategory?: ServiceCategory;
   overridePriority?: RequestPriority;
@@ -421,7 +422,52 @@ export class PostgresRequestRepository {
   async createRequestWithAudit(
     params: CreateRequestParams
   ): Promise<RequestRecord> {
+    const res = await this.findOrCreateRequestWithAudit(params);
+    return res.request;
+  }
+
+  async findOrCreateRequestWithAudit(
+    params: CreateRequestParams
+  ): Promise<{ request: RequestRecord; duplicate: boolean }> {
     return this.withTransaction(async (client) => {
+      const lockKey = params.clientRequestId
+        ? `${params.requesterId}:cid:${params.clientRequestId}`
+        : `${params.requesterId}:tb:${params.title.trim().toLowerCase()}::${params.building.trim().toLowerCase()}`;
+      await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [lockKey]);
+
+      if (params.clientRequestId) {
+        const byClientId = await client.query<RequestRow>(
+          `SELECT r.*, u.full_name AS requester_name
+           FROM public.requests r
+           JOIN public.user_profiles u ON u.id = r.requester_id
+           JOIN public.request_audit_events a ON a.request_id = r.id
+           WHERE r.requester_id = $1
+             AND a.metadata->>'clientRequestId' = $2
+           ORDER BY r.created_at DESC
+           LIMIT 1`,
+          [params.requesterId, params.clientRequestId]
+        );
+        if (byClientId.rows[0]) {
+          return { request: mapRequestRow(byClientId.rows[0]), duplicate: true };
+        }
+      }
+
+      const recentDup = await client.query<RequestRow>(
+        `SELECT r.*, u.full_name AS requester_name
+         FROM public.requests r
+         JOIN public.user_profiles u ON u.id = r.requester_id
+         WHERE r.requester_id = $1
+           AND lower(trim(r.title)) = lower(trim($2))
+           AND lower(trim(r.building)) = lower(trim($3))
+           AND r.created_at >= NOW() - INTERVAL '60 seconds'
+         ORDER BY r.created_at DESC
+         LIMIT 1`,
+        [params.requesterId, params.title, params.building]
+      );
+      if (recentDup.rows[0]) {
+        return { request: mapRequestRow(recentDup.rows[0]), duplicate: true };
+      }
+
       const ticketCode = generateTicketCode();
       const inserted = await client.query<RequestRow>(
         `INSERT INTO public.requests (
@@ -474,10 +520,13 @@ export class PostgresRequestRepository {
         `SELECT full_name FROM public.user_profiles WHERE id = $1`,
         [params.requesterId]
       );
-      return mapRequestRow({
-        ...reqRow,
-        requester_name: nameRes.rows[0]?.full_name,
-      });
+      return {
+        request: mapRequestRow({
+          ...reqRow,
+          requester_name: nameRes.rows[0]?.full_name,
+        }),
+        duplicate: false,
+      };
     });
   }
 
@@ -573,6 +622,16 @@ export class PostgresRequestRepository {
         throw new DomainConflictError(
           "Forbidden: request is outside actor authorization scope",
           403
+        );
+      }
+
+      if (
+        params.allowedFromStates &&
+        !params.allowedFromStates.includes(current.state)
+      ) {
+        throw new DomainConflictError(
+          `Action requires state [${params.allowedFromStates.join(", ")}]; current state is ${current.state}`,
+          409
         );
       }
 

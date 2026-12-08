@@ -1,64 +1,72 @@
 # CampusFix — Campus Operations & Service Automation Platform
 
-> **Eligibility Notice:** Pre-event code-reuse rules, official rubric weights, and final submission cutoff for NIAT Build to Ship are **not yet confirmed**. Keep this repository local/private and do not represent it as event-eligible or submit it until organizer rules are explicitly confirmed.
+> **Build to Ship Eligibility & Release Notice:** Organizer-specific rules for **Build to Ship** (exact cutoff/timezone, team eligibility, pre-event code-reuse policy, repository size limits, branch restrictions, and submission portal details) remain **UNKNOWN** until confirmed directly by organizers. Keep secrets local, keep this repository local/private until release gates are explicitly approved, and use synthetic demo data only.
 
-## Purpose & Hackathon MVP Scope
+## Problem Statement & MVP Scope
 
-CampusFix is designed to grow into a college-wide operations and service automation platform. For the hackathon MVP, scope is strictly bounded to **one complete workflow**: **campus maintenance and IT service requests** (intake → structured AI classification → deterministic policy routing → human review where required → staff updates → admin dashboard).
+Campus maintenance and IT service requests are often filed as unstructured text across emails or forms, delaying routing, hiding life-safety hazards, and leaving requesters and operations managers without visibility.
 
-Future campus departments (hostel, library, transport, events, assets, preventive maintenance, multi-campus) are explicitly out of scope for this MVP.
+CampusFix implements **one complete bounded workflow** aligned to **Theme 6 — Workflow & Business Automation Agents**:
+`Requester Intake → Zod Validation → Bounded 5-Node LangGraph Plan → Gemini Structured Classification (with Deterministic Fallback) → Policy & Safety Risk Gatekeeper → PostgreSQL Persistence → Auto-Routing or Human Review → Staff Queue Execution → Requester Close/Reopen → DB-Derived Admin Dashboard & Append-Only Audit Trail`.
 
-## Current Foundation Status (Honest Baseline)
+Other campus domains (hostel, library, transport, events, assets, preventive maintenance, multi-campus) are explicitly out of scope for this MVP.
 
-- **Authentication store:** Currently **in-memory only** (`InMemoryAuthStore` in `server/src/auth/store.ts`). Users reset on server restart, and **database persistence is not yet implemented**.
-- **PostgreSQL (`pg`):** `pg.Pool` is configured and ready (`server/src/db/pool.ts`) with bounded pool sizing (`PG_POOL_MAX`, default `5`) and TLS certificate verification (`rejectUnauthorized: true` on non-local hosts). `/api/health` distinguishes `not_configured`, `connected` (`SELECT 1`), and `unavailable`, and explicitly reports `persistenceImplemented: false`.
-- **Database migration:** `supabase/migrations/20261208045913_initial_campusfix_schema.sql` is **local only and has not been applied** to the hosted Supabase project (`pgndlvqofguakgqjvsof`).
-- **AI & Agent Layer:** `server/src/ai/geminiAdapter.ts` (`@google/genai` Interactions API + Zod) and `server/src/agent/foundationGraph.ts` (2-node LangGraph.js `StateGraph`) are foundation modules only; full workflow execution and live Gemini verification are deferred to Batch 2.
+## Architecture & Agent Design
 
 ```text
-[Browser: React 19 + Vite 8 + Tailwind v4]
-        |  (Bearer JWT; zero secrets in client)
+[React 19 + Vite 8 + Tailwind CSS v4]
+        |  (Bearer JWT; zero secrets or service keys in client bundle)
         v
-[Express 5 + Zod + jose + bcryptjs]
-   |-- GET /api/health  (distinguishes configured vs SELECT 1 connected vs unavailable)
-   |-- POST /api/auth/login & GET /api/auth/me  (InMemoryAuthStore in Batch 1)
-   |-- [LangGraph.js Foundation StateGraph] ---> [@google/genai Interactions API]
+[Express 5 + TypeScript + Zod + jose + bcryptjs]
+   |-- GET  /api/health                  (DB readiness + fail-closed in production)
+   |-- POST /api/auth/login, GET /api/auth/me
+   |-- /api/requests (POST, GET, GET /:id, /:id/clarify, /:id/decision, /:id/status, /:id/requester-action)
+   |-- /api/admin/dashboard, /api/admin/policies
    |
-   v  (pg.Pool via DATABASE_URL — persistence & queries wired in Batch 2)
-[Isolated Supabase PostgreSQL 17 (Migration Local Only — Not Yet Applied)]
+   +--> [Bounded 5-Node LangGraph.js DAG: campusfix_service_triage_v1]
+          1. create_and_plan     -> Tool: create_request (idempotent via clientRequestId + pg advisory lock)
+          2. classify_issue      -> Tool: classify_request (@google/genai Interactions API + Zod + deterministic fallback)
+          3. lookup_policy       -> Tool: lookup_service_policy (service_policies table lookup)
+          4. evaluate_policy     -> Deterministic safety keyword, confidence, and risk rules
+          5. route_and_persist   -> Tool: assign_or_escalate_request -> assigned | needs_clarification | needs_human_review
+          + Authorized Queue & Status Tools: get_authorized_requests, update_request_status
+   |
+   v  (Server-only pg.Pool via DATABASE_URL; TLS verified on non-local hosts)
+[PostgreSQL 17: user_profiles, service_policies, requests, request_audit_events, agent_executions, agent_tool_traces]
 ```
 
-## Database Connection Setup (For Next Milestone)
+### Security & Governance Highlights
 
-CampusFix uses the Node.js `pg` driver with `pg.Pool` (server-side only), **not** the Supabase Data REST API (`anon`/`authenticated` Data API access is closed via RLS and `REVOKE ALL`).
+- **Server-Verified Authentication & RBAC:** HS256 JWTs (`iss: campusfix-api`, `aud: campusfix-client`, 2h expiry) via `jose` and bcrypt password hashing. Ownership (`requester`), queue scope (`staff`), and full operational visibility (`admin`) are enforced server-side on every read/mutation.
+- **Deterministic Authority Over AI:** Gemini outputs strict JSON validated with Zod (`ClassificationOutputSchema`), bounded timeouts/retries, and a deterministic fallback when unconfigured or invalid. Life-safety hazards (`fire`, `smoke`, `gas leak`, `sparking`, `live wire`, `electric shock`, `major flood`, `burning smell`), low confidence, abstentions, or `HIGH`/`CRITICAL` policy thresholds always route to `needs_human_review`.
+- **PostgreSQL Persistence & Append-Only Protection:** Database triggers (`prevent_append_only_mutation`) reject `UPDATE`, `DELETE`, and `TRUNCATE` on `request_audit_events` and `agent_tool_traces`. RLS `deny_all_*` policies and `REVOKE ALL` lock down Supabase Data API roles (`anon`, `authenticated`). In `production`, server startup and `/api/health` fail closed if PostgreSQL is absent or unreachable.
+- **Hosted Schema Boundary:** [20261208045913_initial_campusfix_schema.sql](supabase/migrations/20261208045913_initial_campusfix_schema.sql) has been applied only to the isolated local PostgreSQL 17 test container (`campusfix_local_pg17` on `127.0.0.1:55432`) and has **not** been applied to hosted Supabase (`pgndlvqofguakgqjvsof`).
 
-1. **Local Windows / persistent Express development (IPv4-compatible):**
-   Copy the exact **Session pooler** URI from **Supabase Dashboard → CampusFix (`pgndlvqofguakgqjvsof`) → Connect → Session pooler**. Never invent the pooler hostname, username, or password. Non-local `DATABASE_URL` URIs enforce TLS certificate verification (`rejectUnauthorized: true`); insecure parameters such as `sslmode=disable`, `sslmode=prefer`, or `sslmode=no-verify` are rejected at startup.
-2. **Production hosting:** Verify the hosting platform's network (IPv6 vs. IPv4, long-lived server vs. serverless) before choosing Direct IPv6, Session pooler (`5432`), or Transaction pooler (`6543`).
-3. **Secrets safety:** Enter `DATABASE_URL`, `GEMINI_API_KEY`, `JWT_SECRET`, and optional `DEMO_SEED_PASSWORD` only in your local gitignored `.env` file (copied from `.env.example`). Never commit `.env`, print secrets, or expose them in `VITE_*` variables.
+## Local Setup & Execution
 
-## Local Setup
-
-1. Install dependencies from the repository root:
+1. **Install dependencies:**
    ```bash
    npm install
    ```
-2. Copy `.env.example` to `.env` locally (do not commit `.env`):
-   ```bash
-   cp .env.example .env
-   ```
-   Supported variables:
-   - `NODE_ENV` (`development` | `test` | `production`), `PORT` (default `4000`), `CORS_ORIGIN` (default `http://localhost:5173`)
+2. **Start an isolated local PostgreSQL 17 database** (example port `55432`, leaving any existing databases untouched), and apply [20261208045913_initial_campusfix_schema.sql](supabase/migrations/20261208045913_initial_campusfix_schema.sql).
+3. **Configure environment locally** (copy `.env.example` to gitignored `.env`, or pass variables in-process; never commit secrets):
+   - `NODE_ENV` (`development` | `test` | `production`), `PORT` (default `4000`), `CORS_ORIGIN` (`http://localhost:5173`)
    - `JWT_SECRET` (random string, minimum 32 characters)
-   - `DEMO_SEED_PASSWORD` (optional local-only password for synthetic `@campusfix.demo` accounts; refused in `production`)
-   - `GEMINI_API_KEY` (backend-only; synthetic data only on Free tier), `GEMINI_MODEL` (default `gemini-3.8-flash`)
-   - `DATABASE_URL` (server-only `postgres://` or `postgresql://` URI), `PG_POOL_MAX` (default `5`, max `10`)
-   - `VITE_API_BASE_URL` (optional public API base URL; leave empty locally to use Vite `/api` proxy)
+   - `DATABASE_URL` (server-only `postgresql://` / `postgres://` URI; non-local URIs enforce TLS certificate verification)
+   - `PG_POOL_MAX` (default `5`, max `10`)
+   - `GEMINI_API_KEY` (optional backend-only key; deterministic fallback runs safely when omitted), `GEMINI_MODEL` (default `gemini-3.8-flash`)
+   - `DEMO_SEED_PASSWORD` (optional non-production local demo password for synthetic `@campusfix.demo` users; refused in `production`)
+   - `VITE_API_BASE_URL` (leave empty locally to use Vite `/api` proxy)
+4. **Build shared contracts & run locally:**
+   ```bash
+   npm run build
+   npm run dev
+   ```
+   Open `http://localhost:5173` (synthetic accounts when seeded: `requester@campusfix.demo`, `staff@campusfix.demo`, `itstaff@campusfix.demo`, `admin@campusfix.demo`).
 
-## Scripts
+## Verification Scripts
 
-- `npm run dev` — start Express API (`:4000`) and Vite client (`:5173`)
 - `npm run typecheck` — TypeScript check across `shared`, `server`, and `client`
 - `npm run lint` — ESLint across the repository
-- `npm test` — Vitest unit/integration tests (`server` + `client`)
-- `npm run build` — build `shared`, `server`, and `client`
+- `npm test` — Vitest unit and PostgreSQL integration suites (`server` + `client`)
+- `npm run build` — Build `shared`, `server`, and `client` production artifacts
