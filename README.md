@@ -73,7 +73,7 @@ Other campus domains (hostel, library, transport, events, assets, preventive mai
    npm run build
    npm run dev
    ```
-   `npm run dev` (and `npm run dev:server`) runs `@campusfix/server` with working directory `server/` and uses Node's native `--env-file-if-exists=../.env` flag to load the root `.env` automatically while still honoring any shell-exported overrides. If running compiled output directly from the repository root instead of workspace scripts, pass `node --env-file=.env server/dist/index.js`.
+   `npm run dev` (and `npm run dev:server`) runs `@campusfix/server` with working directory `server/` and uses Node's native `--env-file-if-exists` flags to load root `.env` (and optional gitignored `.env.local` for isolated local PostgreSQL 17 + `DEMO_SEED_PASSWORD` overrides) while still honoring any shell-exported overrides. If running compiled output directly from the repository root instead of workspace scripts, pass `node --env-file=.env server/dist/index.js`.
    Open `http://localhost:5173` (synthetic accounts when seeded: `requester@campusfix.demo`, `staff@campusfix.demo`, `itstaff@campusfix.demo`, `admin@campusfix.demo`).
 
 ## Verification Scripts
